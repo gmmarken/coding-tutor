@@ -1,0 +1,9 @@
+[project]
+name = "coding-tutor"
+version = "0.1.0"
+description = "Local SQL / Python / concepts drill app: AI to learn, not AI to do."
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

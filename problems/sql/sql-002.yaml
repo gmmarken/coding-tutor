@@ -1,0 +1,37 @@
+id: sql-002
+track: sql
+topic: group-by/having
+difficulty: easy
+title: Big regions only
+prompt: |
+  Leadership wants customer counts by region, but only for regions with more
+  than 45 customers. The region field was typed by hand, so the same region
+  can show up with different casing or trailing spaces. Treat those as one
+  region and report it in upper case with no spaces.
+
+  Return region and customer_count, largest first.
+tables: [customers]
+reference: |
+  SELECT UPPER(TRIM(region)) AS region, COUNT(*) AS customer_count
+  FROM customers
+  GROUP BY UPPER(TRIM(region))
+  HAVING COUNT(*) > 45
+  ORDER BY customer_count DESC
+order_matters: true
+hints:
+  - Before you count anything, look at the distinct values of region.
+  - Clean the key before you group by it, and filter on the aggregate with HAVING, not WHERE.
+  - "SELECT UPPER(TRIM(region)) AS region, COUNT(*) AS customer_count FROM customers GROUP BY ___ HAVING ___ ORDER BY ___"
+variants:
+  - id: sql-002-v1
+    prompt: |
+      Support wants ticket counts by priority, only for priorities with more
+      than 100 tickets. Priority was typed by hand too, so normalize it to upper
+      case with no spaces. Return priority and ticket_count, largest first.
+    reference: |
+      SELECT UPPER(TRIM(priority)) AS priority, COUNT(*) AS ticket_count
+      FROM tickets
+      GROUP BY UPPER(TRIM(priority))
+      HAVING COUNT(*) > 100
+      ORDER BY ticket_count DESC
+tags: [group-by, having, data-cleaning]

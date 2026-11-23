@@ -1,0 +1,20 @@
+# coding-tutor
+
+A local practice app for live SQL, Python and spoken-concept interview rounds. The build plan is
+the README's **Plan of attack**.
+
+## Rules
+- **AI to learn, not AI to do.** No feature may write the user's answer or let a model judge correctness.
+  Grading is deterministic: SQL result-set comparison, Python test cases, and self-scored rubrics for concepts.
+- Full reveal only after at least one submit. Hints go nudge → concept → skeleton.
+- Synthetic data only. No employer details, no real customer data, nothing personal. This repo may go public later.
+- `data/` is never committed. Rebuilding `practice.duckdb` must never touch `attempts.duckdb`.
+- Problems use fixed dates (dataset "today" = `datagen.ANCHOR`), never `CURRENT_DATE`.
+- A problem with `order_matters: true` must have a reference ORDER BY that breaks every tie, and its prompt must say how ties are ordered. Otherwise a correct answer can be graded wrong.
+- Reference queries must return under 5,000 rows (the sandbox cap); the grader raises if one doesn't.
+- Reference answers are written by a human or verified by one. Don't add AI-generated problems or variants without a verified reference.
+- Run `.venv/bin/python -m pytest` and `.venv/bin/python -m tutor.problems` before committing.
+
+## Build plan
+The ordered steps are in the README's **Plan of attack**. They're steps, not a schedule:
+no day counts or deadlines here. Mark a step ✅ when it's done.

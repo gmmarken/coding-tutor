@@ -1,0 +1,99 @@
+# coding-tutor
+
+A local practice app for live SQL, Python and spoken-concept interview rounds.
+**AI to learn, not AI to do:** the model can coach, but it never writes your answer
+and never decides whether you got it right. Grading is deterministic.
+
+## Plan of attack
+
+Each step builds on the one before it. The SQL track is usable on its own once step 5 is done.
+
+1. ✅ **Foundation:** repo, synthetic data generator, problem format and loader.
+2. ✅ **Grader:** SQL sandbox (SELECT only, timeout, row cap), result-set comparison, attempt log.
+3. **Practice loop:** Streamlit page with the schema view, explain-first lock, timer, run/submit, diff, hint ladder, reveal after the first submit.
+4. **SQL content, part 1:** topic mix set by what live technical screens test; first 15 problems; repeat-drill queue.
+5. **SQL content, part 2:** last 15 problems; progress dashboard; proof-log export.
+6. **Python track:** test-case runner and problems; Claude API hints with the hand-written ones as fallback.
+7. **Concept track:** spoken prompts scored against a rubric.
+
+Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.
+
+## Setup
+
+Needs Python 3.10+.
+
+```bash
+python3.10 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m tutor.datagen      # builds data/practice.duckdb
+.venv/bin/python -m tutor.problems     # validates problems/
+.venv/bin/python -m pytest
+```
+
+Until the app exists (step 3), you can grade an answer from the terminal:
+
+```bash
+.venv/bin/python -m tutor.grader sql-001 --sql "SELECT ..."
+```
+
+## How grading works
+
+No model is involved. Your query and the problem's reference query both run in the
+sandbox, and the result sets are compared:
+
+- **Sandbox:** one statement, which DuckDB's parser must class as a SELECT (WITH, DESCRIBE
+  and SUMMARIZE are fine). The database is read-only, file and network access are off, and
+  the settings are locked. A query is stopped after 5 seconds, and at most 5,000 rows come back.
+- **Columns** are compared by position. Names don't count.
+- **Numbers** are compared at 2 decimal places (5 = 5.0).
+- **Text** is compared exactly: stray spaces and case are part of the answer.
+- **Rows** are compared as a multiset, so duplicates count. Order only counts when the
+  problem sets `order_matters: true`.
+- A wrong answer shows which rows are missing and which shouldn't be there.
+
+The attempt log (`tutor/attempts.py`) enforces the practice rules too. You have to explain
+your approach (8+ words) before you submit or take a hint. Hints come in order, three at
+most. Reveal unlocks only after a submit.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `tutor/datagen.py` | Builds the synthetic practice data: customers, deployments, usage_events, tickets, invoices. Seeded and deterministic; the dataset's "today" is 2026-06-30. |
+| `tutor/problems.py` | Loads and validates `problems/<track>/<id>.yaml`. |
+| `tutor/sandbox.py` | Runs one user query safely: SELECT only, read-only, timeout, row cap. |
+| `tutor/grader.py` | Compares result sets and builds the diff. Also a CLI. |
+| `tutor/attempts.py` | The attempt log and the practice rules. |
+| `tutor/paths.py` | File locations. Set `CODING_TUTOR_DATA_DIR` to move `data/`. |
+| `problems/` | Problem files, kept in git. |
+| `data/practice.duckdb` | Disposable. Rebuild any time. Not in git. |
+| `data/attempts.duckdb` | Your attempt history. Never touched by a rebuild. Not in git. |
+| `docs/data-traps.md` | The planted data problems. **Spoilers.** |
+
+## Problem format
+
+```yaml
+id: sql-001                 # must match the file name
+track: sql                  # sql | python | concept | behavioral | case
+topic: joins/anti-join
+difficulty: easy            # easy | medium | hard
+title: Customers who never deployed
+prompt: |
+  ...
+tables: [customers, deployments]     # sql only
+reference: SELECT ...                # sql only; the answer the grader compares against
+order_matters: false                 # sql only
+hints: [nudge, concept, skeleton]    # exactly three, shown in that order
+variants:                            # same skill, different question; used by repeat drill
+  - id: sql-001-v1
+    prompt: ...
+    reference: SELECT ...
+tags: [anti-join]
+```
+
+Python problems use `function` and `tests: [{args: [...], expected: ...}]` in place
+of `tables`/`reference`. Concept, behavioral and case problems use `rubric: [...]`.
+
+## Data and privacy
+
+All data is synthetic. Don't put in real company, employer or personal data.

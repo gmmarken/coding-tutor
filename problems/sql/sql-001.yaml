@@ -1,0 +1,32 @@
+id: sql-001
+track: sql
+topic: joins/anti-join
+difficulty: easy
+title: Customers who never deployed
+prompt: |
+  Customer success wants to call every customer who signed a contract but
+  has no deployment at all, in any environment or status.
+
+  Return customer_id and company_name. Row order doesn't matter.
+tables: [customers, deployments]
+reference: |
+  SELECT c.customer_id, c.company_name
+  FROM customers AS c
+  LEFT JOIN deployments AS d ON d.customer_id = c.customer_id
+  WHERE d.deployment_id IS NULL
+order_matters: false
+hints:
+  - You need the customers that have no matching row in the other table.
+  - An anti-join keeps the left-side rows with no match. Use a LEFT JOIN and then filter for the rows where the right side came back NULL, or use NOT EXISTS.
+  - "SELECT c.customer_id, c.company_name FROM customers c LEFT JOIN deployments d ON ___ WHERE ___ IS NULL"
+variants:
+  - id: sql-001-v1
+    prompt: |
+      Data engineering suspects some deployments point at customers that were
+      deleted from the CRM. Return the deployment_id and customer_id of every
+      deployment whose customer_id doesn't exist in customers.
+    reference: |
+      SELECT d.deployment_id, d.customer_id
+      FROM deployments AS d
+      WHERE NOT EXISTS (SELECT 1 FROM customers AS c WHERE c.customer_id = d.customer_id)
+tags: [anti-join, left-join, not-exists]
