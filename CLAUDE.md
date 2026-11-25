@@ -14,6 +14,7 @@ the README's **Plan of attack**.
 - Reference queries must return under 5,000 rows (the sandbox cap); the grader raises if one doesn't.
 - Reference answers are written by a human or verified by one. Don't add AI-generated problems or variants without a verified reference.
 - Run `.venv/bin/python -m pytest` and `.venv/bin/python -m tutor.problems` before committing.
+- Tests and demos must never write to the real `data/`. Point them at temp files (patch `tutor.paths`, or set `CODING_TUTOR_DATA_DIR`). `data/attempts.duckdb` is the user's real practice history.
 
 ## Build plan
 The ordered steps are in the README's **Plan of attack**. They're steps, not a schedule:

@@ -10,7 +10,7 @@ Each step builds on the one before it. The SQL track is usable on its own once s
 
 1. ✅ **Foundation:** repo, synthetic data generator, problem format and loader.
 2. ✅ **Grader:** SQL sandbox (SELECT only, timeout, row cap), result-set comparison, attempt log.
-3. **Practice loop:** Streamlit page with the schema view, explain-first lock, timer, run/submit, diff, hint ladder, reveal after the first submit.
+3. ✅ **Practice loop:** Streamlit page with the schema view, explain-first lock, timer, run/submit, diff, hint ladder, reveal after the first submit.
 4. **SQL content, part 1:** topic mix set by what live technical screens test; first 15 problems; repeat-drill queue.
 5. **SQL content, part 2:** last 15 problems; progress dashboard; proof-log export.
 6. **Python track:** test-case runner and problems; Claude API hints with the hand-written ones as fallback.
@@ -30,7 +30,18 @@ python3.10 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-Until the app exists (step 3), you can grade an answer from the terminal:
+Then practice:
+
+```bash
+.venv/bin/streamlit run app.py
+```
+
+Pick a problem and press **Start**. The prompt and the 5-minute clock appear together.
+Explain your approach in 8+ words to unlock the editor. **Run** shows your rows without
+grading. **Submit** grades and logs. **Hint** shows the next of three hints. **Reveal**
+unlocks after your first submit. **New attempt** starts the problem over.
+
+You can also grade an answer from the terminal:
 
 ```bash
 .venv/bin/python -m tutor.grader sql-001 --sql "SELECT ..."
@@ -61,6 +72,7 @@ most. Reveal unlocks only after a submit.
 |---|---|
 | `tutor/datagen.py` | Builds the synthetic practice data: customers, deployments, usage_events, tickets, invoices. Seeded and deterministic; the dataset's "today" is 2026-06-30. |
 | `tutor/problems.py` | Loads and validates `problems/<track>/<id>.yaml`. |
+| `app.py` | The Streamlit practice page. |
 | `tutor/sandbox.py` | Runs one user query safely: SELECT only, read-only, timeout, row cap. |
 | `tutor/grader.py` | Compares result sets and builds the diff. Also a CLI. |
 | `tutor/attempts.py` | The attempt log and the practice rules. |

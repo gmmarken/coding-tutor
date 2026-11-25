@@ -1,0 +1,225 @@
+"""The practice loop.
+
+    .venv/bin/streamlit run app.py
+
+Pick a problem, start the clock, explain your approach (the editor stays locked until you
+do), write SQL, run it as often as you like, submit for grading, take hints if you need
+them, and reveal the answer only after a submit. Every attempt is logged.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+import pandas as pd
+import streamlit as st
+
+from tutor import datagen, paths
+from tutor.attempts import MIN_EXPLAIN_WORDS, AttemptLog, RuleError
+from tutor.grader import grade_problem
+from tutor.problems import HINT_LEVELS, Problem, ProblemError, load_problems
+from tutor.sandbox import run_query
+
+TARGET_SECONDS = 300
+
+st.set_page_config(page_title="Coding tutor", page_icon="🧮", layout="wide")
+st.markdown("""<style>
+[class*="st-key-sql_"] textarea { font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+</style>""", unsafe_allow_html=True)
+
+
+def clock(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def frame(columns, rows) -> pd.DataFrame:
+    """A DataFrame that tolerates repeated column names (SELECT 1, 1)."""
+    seen: dict[str, int] = {}
+    names = []
+    for c in columns:
+        seen[c] = seen.get(c, 0) + 1
+        names.append(c if seen[c] == 1 else f"{c} ({seen[c]})")
+    return pd.DataFrame(list(rows), columns=names)
+
+
+def state() -> dict:
+    """Per-browser-session state: the open attempt per problem, and the last output per attempt."""
+    st.session_state.setdefault("open_attempts", {})
+    st.session_state.setdefault("outputs", {})
+    return st.session_state
+
+
+# --- setup ---------------------------------------------------------------------------
+try:
+    problems = [p for p in load_problems() if p.track == "sql"]
+except ProblemError as exc:
+    st.error(f"A problem file is broken, so the app can't start:\n\n{exc}")
+    st.stop()
+
+if not paths.PRACTICE_DB.exists():
+    st.warning("There's no practice data yet.")
+    if st.button("Build the practice data", key="build"):
+        datagen.build(paths.PRACTICE_DB)
+        st.rerun()
+    st.stop()
+
+log = AttemptLog(paths.ATTEMPTS_DB)
+s = state()
+
+
+# --- sidebar: pick a problem -----------------------------------------------------------
+history = log.history()
+solved_ids = {a.problem_id for a in history if a.solved}
+with st.sidebar:
+    st.header("Problems")
+    st.caption(f"{len(solved_ids & {p.id for p in problems})} of {len(problems)} solved at least once")
+    problem: Problem = st.selectbox(
+        "Problem", problems, key="problem",
+        format_func=lambda p: f"{'✅' if p.id in solved_ids else '◻️'} {p.id} · {p.title} ({p.difficulty})")
+    mine = [a for a in history if a.problem_id == problem.id]
+    if mine:
+        solved = [a for a in mine if a.solved]
+        best = min((a.seconds_to_solve for a in solved), default=None)
+        st.caption(f"{len(mine)} attempt(s) · {len(solved)} solved"
+                   + (f" · best {clock(best)}" if best is not None else ""))
+
+st.title(problem.title)
+st.caption(f"{problem.id} · {problem.topic} · {problem.difficulty} · tables: {', '.join(problem.tables)}")
+
+attempt_id = s.open_attempts.get(problem.id)
+if attempt_id is None:
+    st.write("The prompt and the clock start together. Target: under "
+             f"{clock(TARGET_SECONDS)}, including explaining your approach.")
+    if st.button("Start", type="primary", key="start"):
+        s.open_attempts[problem.id] = log.start(problem)
+        st.rerun()
+    st.stop()
+
+attempt = log.get(attempt_id)
+out = s.outputs.setdefault(attempt_id, {})
+
+
+# --- clock ---------------------------------------------------------------------------
+@st.fragment(run_every=1)
+def show_clock(started_at: datetime, solved_seconds: float | None) -> None:
+    if solved_seconds is not None:
+        st.metric("Solved in", clock(solved_seconds),
+                  delta="under target" if solved_seconds <= TARGET_SECONDS else "over target",
+                  delta_color="normal" if solved_seconds <= TARGET_SECONDS else "inverse",
+                  delta_arrow="off")
+        return
+    elapsed = (datetime.now() - started_at).total_seconds()
+    over = elapsed > TARGET_SECONDS
+    st.metric("Time", clock(elapsed),
+              delta=f"{clock(elapsed - TARGET_SECONDS)} over" if over else f"{clock(TARGET_SECONDS - elapsed)} left",
+              delta_color="inverse" if over else "off", delta_arrow="off")
+
+
+left, right = st.columns([4, 1])
+with right:
+    show_clock(attempt.started_at, attempt.seconds_to_solve)
+with left:
+    st.markdown(problem.prompt)
+
+with st.expander("Schema", expanded=True):
+    for table in problem.tables:
+        st.markdown(f"**{table}**")
+        st.dataframe(pd.DataFrame(datagen.TABLES[table], columns=["column", "type", "meaning"]),
+                     hide_index=True, width="stretch")
+        sample = run_query(f"SELECT * FROM {table} LIMIT 5", paths.PRACTICE_DB)
+        if sample.ok:
+            st.caption("First 5 rows")
+            st.dataframe(frame(sample.columns, sample.rows), hide_index=True, width="stretch")
+
+
+# --- 1. explain your approach -------------------------------------------------------------
+st.subheader("1 · Explain your approach")
+if attempt.explained_at is None:
+    text = st.text_area(
+        "Say it the way you would out loud: which tables, how they join, what you filter and group on.",
+        key=f"explain_{attempt_id}", height=100)
+    if st.button("Lock in my approach", key="lock"):
+        try:
+            log.explain(attempt_id, text)
+            st.rerun()
+        except RuleError as exc:
+            st.warning(str(exc))
+    st.caption(f"The editor unlocks once you've written at least {MIN_EXPLAIN_WORDS} words.")
+else:
+    st.info(attempt.explain_text)
+
+
+# --- 2. write and submit ------------------------------------------------------------------
+st.subheader("2 · Write your query")
+locked = attempt.explained_at is None
+sql = st.text_area("SQL", key=f"sql_{attempt_id}", height=220, disabled=locked,
+                   placeholder="SELECT ...", label_visibility="collapsed")
+
+b1, b2, b3, b4, b5 = st.columns(5)
+run_clicked = b1.button("Run", key="run", disabled=locked, width="stretch")
+submit_clicked = b2.button("Submit", key="submit", type="primary", disabled=locked,
+                           width="stretch")
+hint_clicked = b3.button(f"Hint ({attempt.hints_used}/{len(HINT_LEVELS)})", key="hint",
+                         disabled=locked or attempt.hints_used >= len(HINT_LEVELS),
+                         width="stretch")
+reveal_clicked = b4.button("Reveal answer", key="reveal",
+                           disabled=attempt.submissions == 0 or attempt.revealed,
+                           help="Unlocks after your first submit.", width="stretch")
+new_clicked = b5.button("New attempt", key="new", width="stretch")
+
+try:
+    if run_clicked:
+        out.clear()
+        out["run"] = run_query(sql, paths.PRACTICE_DB)
+    if submit_clicked:
+        grade = grade_problem(problem, sql, db_path=paths.PRACTICE_DB)
+        log.submit(attempt_id, sql, grade)
+        out.clear()
+        out["grade"] = grade
+        st.rerun()
+    if hint_clicked:
+        log.hint(attempt_id)
+        st.rerun()
+    if reveal_clicked:
+        log.reveal(attempt_id)
+        st.rerun()
+    if new_clicked:
+        del s.open_attempts[problem.id]
+        st.rerun()
+except RuleError as exc:
+    st.warning(str(exc))
+
+
+# --- output ------------------------------------------------------------------------------
+for i in range(attempt.hints_used):
+    st.markdown(f"**Hint {i + 1} · {HINT_LEVELS[i]}:** {problem.hints[i]}")
+
+if "run" in out:
+    r = out["run"]
+    if not r.ok:
+        st.error(r.error)
+    else:
+        st.dataframe(frame(r.columns, r.rows), hide_index=True, width="stretch")
+        st.caption(f"{len(r.rows):,} row(s){' (cut off at the row cap)' if r.truncated else ''} · "
+                   f"{r.elapsed_ms:g} ms · not graded")
+
+if "grade" in out:
+    g = out["grade"]
+    (st.success if g.correct else st.error)(g.summary)
+    for note in g.notes:
+        st.caption(note)
+    for label, rows, n in (("Missing from yours", g.missing, g.missing_count),
+                           ("Shouldn't be there", g.extra, g.extra_count)):
+        if rows:
+            st.markdown(f"**{label}**" + (f" (first {len(rows)} of {n})" if n > len(rows) else ""))
+            st.dataframe(frame(g.expected_columns, rows), hide_index=True, width="stretch")
+
+if attempt.solved:
+    first = "right on the first submit" if attempt.first_submit_correct else \
+        f"{attempt.submissions} submits"
+    st.success(f"Solved in {clock(attempt.seconds_to_solve)} · {first} · "
+               f"{attempt.hints_used} hint(s){' · answer revealed' if attempt.revealed else ''}")
+
+if attempt.revealed:
+    with st.expander("Reference answer", expanded=True):
+        st.code(problem.reference, language="sql")

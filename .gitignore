@@ -7,3 +7,4 @@ data/
 *.duckdb.tmp
 .env
 .DS_Store
+.claude/
