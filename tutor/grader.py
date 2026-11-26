@@ -6,6 +6,7 @@
 The rules (no model involved, ever):
 - Columns are compared by position. Names don't count, so aliases are up to you.
 - Numbers are compared at 2 decimal places, so 5 = 5.0 and 0.3333333 = 0.33.
+- A timestamp at exactly midnight equals the same date, so date_trunc and CAST(... AS DATE) agree.
 - Text is compared exactly. Stray spaces and case are part of the answer.
 - Rows are compared as a multiset: duplicates count. Order only counts when the problem
   says order_matters, and then the reference must break every tie.
@@ -16,6 +17,7 @@ import argparse
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime, time
 from decimal import Decimal
 from pathlib import Path
 
@@ -52,6 +54,8 @@ def normalize(value):
         return tuple(normalize(v) for v in value)
     if isinstance(value, dict):  # STRUCT / MAP columns
         return tuple(sorted((str(k), normalize(v)) for k, v in value.items()))
+    if isinstance(value, datetime) and value.tzinfo is None and value.time() == time(0):
+        return value.date()  # date_trunc('month', ...) gives a TIMESTAMP; treat it as the DATE
     return value
 
 
@@ -115,15 +119,22 @@ def grade_sql(user_sql: str, reference_sql: str, order_matters: bool = False,
                                  "direction and the tie-breaker.")
         return result(True, f"Correct: {_rows_word(len(expected))}.")
 
-    parts = [f"Expected {_rows_word(len(expected))}, you returned {_rows_word(len(got))}."]
     if set(want_bag) == set(got_bag):
-        parts.append("The same rows appear, but some show up a different number of times. "
-                     "Look for duplicates: DISTINCT, or a join that fans out.")
-    else:
-        if missing_n:
-            parts.append(f"{_rows_word(missing_n)} from the answer {'is' if missing_n == 1 else 'are'} missing.")
-        if extra_n:
-            parts.append(f"{_rows_word(extra_n)} shouldn't be there.")
+        return result(False, f"Expected {_rows_word(len(expected))}, you returned "
+                             f"{_rows_word(len(got))}. The same rows appear, but some show up a "
+                             "different number of times. Look for duplicates: DISTINCT, or a "
+                             "join that fans out.")
+    if len(got) == len(expected):
+        # Same count: the problem is the values (a filter, a cleaning step, an aggregate).
+        wrong = missing_n
+        return result(False, f"Right number of rows ({len(expected):,}), but {_rows_word(wrong)} "
+                             f"{'has' if wrong == 1 else 'have'} different values from the answer. "
+                             "See which rows differ.")
+    parts = [f"Expected {_rows_word(len(expected))}, you returned {_rows_word(len(got))}."]
+    if missing_n:
+        parts.append(f"{_rows_word(missing_n)} from the answer {'is' if missing_n == 1 else 'are'} missing.")
+    if extra_n:
+        parts.append(f"{_rows_word(extra_n)} shouldn't be there.")
     return result(False, " ".join(parts))
 
 

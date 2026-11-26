@@ -39,6 +39,7 @@ class Variant:
     prompt: str
     reference: str | None = None
     tests: tuple[dict, ...] = ()
+    tables: tuple[str, ...] = ()  # sql: the tables this variant uses (defaults to the problem's)
 
 
 @dataclass(frozen=True)
@@ -131,7 +132,12 @@ def parse_problem(raw: Any, path: Path) -> Problem:
         if track == "sql":
             ref = _text(v, "reference", path)
             _check_sql(ref, path, f"{where}.reference")
-            variants.append(Variant(vid, _text(v, "prompt", path), reference=ref))
+            v_tables = v.get("tables", list(fields["tables"]))
+            _require(isinstance(v_tables, list) and v_tables, path, f"{where}.tables must be a list")
+            unknown = [t for t in v_tables if t not in TABLES]
+            _require(not unknown, path, f"{where}: unknown tables {unknown}; known: {list(TABLES)}")
+            variants.append(Variant(vid, _text(v, "prompt", path), reference=ref,
+                                    tables=tuple(v_tables)))
         elif track == "python":
             variants.append(Variant(vid, _text(v, "prompt", path),
                                     tests=_check_tests(v.get("tests"), path, f"{where}.tests")))

@@ -11,7 +11,7 @@ Each step builds on the one before it. The SQL track is usable on its own once s
 1. ✅ **Foundation:** repo, synthetic data generator, problem format and loader.
 2. ✅ **Grader:** SQL sandbox (SELECT only, timeout, row cap), result-set comparison, attempt log.
 3. ✅ **Practice loop:** Streamlit page with the schema view, explain-first lock, timer, run/submit, diff, hint ladder, reveal after the first submit.
-4. **SQL content, part 1:** topic mix set by what live technical screens test; first 15 problems; repeat-drill queue.
+4. ✅ **SQL content, part 1:** topic mix set by what live technical screens test; first 15 problems; repeat-drill queue.
 5. **SQL content, part 2:** last 15 problems; progress dashboard; proof-log export.
 6. **Python track:** test-case runner and problems; Claude API hints with the hand-written ones as fallback.
 7. **Concept track:** spoken prompts scored against a rubric.
@@ -40,6 +40,12 @@ Pick a problem and press **Start**. The prompt and the 5-minute clock appear tog
 Explain your approach in 8+ words to unlock the editor. **Run** shows your rows without
 grading. **Submit** grades and logs. **Hint** shows the next of three hints. **Reveal**
 unlocks after your first submit. **New attempt** starts the problem over.
+
+**Drill queue** (sidebar): any problem you didn't solve *cleanly* (right on the first
+submit, no hints, no reveal, under 5:00) goes into the queue and stays there until you do.
+It offers an untried hand-written variant straight away (a new question on the same skill),
+otherwise a retry of the version you did longest ago, due one day after your last attempt.
+Rules: `tutor/drill.py`. The planned 30 problems: `docs/sql-problem-plan.md`.
 
 You can also grade an answer from the terminal:
 
@@ -75,6 +81,7 @@ most. Reveal unlocks only after a submit.
 | `app.py` | The Streamlit practice page. |
 | `tutor/sandbox.py` | Runs one user query safely: SELECT only, read-only, timeout, row cap. |
 | `tutor/grader.py` | Compares result sets and builds the diff. Also a CLI. |
+| `tutor/drill.py` | The repeat-drill queue. |
 | `tutor/attempts.py` | The attempt log and the practice rules. |
 | `tutor/paths.py` | File locations. Set `CODING_TUTOR_DATA_DIR` to move `data/`. |
 | `problems/` | Problem files, kept in git. |
@@ -98,6 +105,7 @@ order_matters: false                 # sql only
 hints: [nudge, concept, skeleton]    # exactly three, shown in that order
 variants:                            # same skill, different question; used by repeat drill
   - id: sql-001-v1
+    tables: [deployments]            # only if it uses different tables from the problem
     prompt: ...
     reference: SELECT ...
 tags: [anti-join]

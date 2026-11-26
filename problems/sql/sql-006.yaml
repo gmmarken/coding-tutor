@@ -1,0 +1,38 @@
+id: sql-006
+track: sql
+topic: aggregates/case-when
+difficulty: easy
+title: Deployment status by product
+prompt: |
+  Leadership wants one row per product with a column for each deployment
+  status: live, churned, implementing and cancelled, each holding a count.
+
+  Return product, live, churned, implementing, cancelled (in that column
+  order). Row order doesn't matter.
+tables: [deployments]
+reference: |
+  SELECT product,
+         SUM(CASE WHEN status = 'live' THEN 1 ELSE 0 END) AS live,
+         SUM(CASE WHEN status = 'churned' THEN 1 ELSE 0 END) AS churned,
+         SUM(CASE WHEN status = 'implementing' THEN 1 ELSE 0 END) AS implementing,
+         SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled
+  FROM deployments
+  GROUP BY product
+hints:
+  - You need one row per product but several counts per row, so a plain GROUP BY product, status won't give that shape.
+  - Conditional aggregation puts the condition inside the aggregate. SUM(CASE WHEN ... THEN 1 ELSE 0 END) counts only the matching rows. COUNT(*) FILTER (WHERE ...) works in DuckDB too.
+  - "SELECT product, SUM(CASE WHEN status = 'live' THEN 1 ELSE 0 END) AS live, ___ FROM deployments GROUP BY product"
+variants:
+  - id: sql-006-v1
+    tables: [customers]
+    prompt: |
+      One row per region (cleaned: upper case, no spaces) with a customer
+      count for each plan tier. Return region, starter, growth, enterprise.
+    reference: |
+      SELECT UPPER(TRIM(region)) AS region,
+             SUM(CASE WHEN plan_tier = 'starter' THEN 1 ELSE 0 END) AS starter,
+             SUM(CASE WHEN plan_tier = 'growth' THEN 1 ELSE 0 END) AS growth,
+             SUM(CASE WHEN plan_tier = 'enterprise' THEN 1 ELSE 0 END) AS enterprise
+      FROM customers
+      GROUP BY UPPER(TRIM(region))
+tags: [case-when, conditional-aggregation, pivot]

@@ -1,0 +1,56 @@
+id: sql-011
+track: sql
+topic: windows/lag
+difficulty: medium
+title: Month-over-month ticket change
+prompt: |
+  Support wants tickets opened per month for January to June 2026, with the
+  change from the month before. January's change should compare it with
+  December 2025, so it must not be empty.
+
+  Return month (first day of the month, as a date), tickets and change,
+  oldest month first.
+tables: [tickets]
+reference: |
+  WITH monthly AS (
+      SELECT CAST(date_trunc('month', opened_at) AS DATE) AS month, COUNT(*) AS tickets
+      FROM tickets
+      WHERE opened_at >= TIMESTAMP '2025-12-01' AND opened_at < TIMESTAMP '2026-07-01'
+      GROUP BY 1
+  ),
+  with_change AS (
+      SELECT month, tickets, tickets - LAG(tickets) OVER (ORDER BY month) AS change
+      FROM monthly
+  )
+  SELECT month, tickets, change
+  FROM with_change
+  WHERE month >= DATE '2026-01-01'
+  ORDER BY month
+order_matters: true
+hints:
+  - LAG(x) OVER (ORDER BY month) reads the previous row's value.
+  - If you filter to 2026 before the window runs, January has no previous row. Include December 2025 in the data the window sees, then filter it out afterwards.
+  - "WITH monthly AS (... WHERE opened_at >= '2025-12-01' ...), with_change AS (SELECT month, tickets, tickets - LAG(tickets) OVER (ORDER BY month) AS change FROM monthly) SELECT * FROM with_change WHERE ___ ORDER BY month"
+variants:
+  - id: sql-011-v1
+    tables: [usage_events]
+    prompt: |
+      Product wants distinct active users per month for January to June 2026,
+      with the change from the month before (January compares with December
+      2025). Return month (first day, as a date), active_users and change,
+      oldest month first.
+    reference: |
+      WITH monthly AS (
+          SELECT CAST(date_trunc('month', event_ts) AS DATE) AS month,
+                 COUNT(DISTINCT user_id) AS active_users
+          FROM usage_events
+          WHERE event_ts >= TIMESTAMP '2025-12-01' AND event_ts < TIMESTAMP '2026-07-01'
+          GROUP BY 1
+      )
+      SELECT month, active_users, change
+      FROM (SELECT month, active_users,
+                   active_users - LAG(active_users) OVER (ORDER BY month) AS change
+            FROM monthly)
+      WHERE month >= DATE '2026-01-01'
+      ORDER BY month
+tags: [lag, window, cte, month-over-month]

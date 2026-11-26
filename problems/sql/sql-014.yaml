@@ -1,0 +1,41 @@
+id: sql-014
+track: sql
+topic: ctes/compare-to-group
+difficulty: medium
+title: More tickets than their tier
+prompt: |
+  Among customers who have opened at least one ticket, find the ones with more
+  tickets than the average for their plan tier. The average is taken over
+  customers in that tier who have at least one ticket.
+
+  Return customer_id, plan_tier and ticket_count. Row order doesn't matter.
+tables: [customers, tickets]
+reference: |
+  WITH counts AS (
+      SELECT c.customer_id, c.plan_tier, COUNT(*) AS ticket_count
+      FROM customers AS c
+      JOIN tickets AS t ON t.customer_id = c.customer_id
+      GROUP BY c.customer_id, c.plan_tier
+  )
+  SELECT customer_id, plan_tier, ticket_count
+  FROM (SELECT *, AVG(ticket_count) OVER (PARTITION BY plan_tier) AS tier_avg FROM counts)
+  WHERE ticket_count > tier_avg
+hints:
+  - You're comparing each customer with a number computed over a group of customers. Get the per-customer counts first.
+  - Either join the counts to a second CTE of tier averages, or add AVG(ticket_count) OVER (PARTITION BY plan_tier) next to each row and filter in an outer query.
+  - "WITH counts AS (SELECT c.customer_id, c.plan_tier, COUNT(*) AS ticket_count FROM ___ GROUP BY 1, 2) SELECT * FROM (SELECT *, AVG(ticket_count) OVER (PARTITION BY ___) AS tier_avg FROM counts) WHERE ___"
+variants:
+  - id: sql-014-v1
+    tables: [deployments]
+    prompt: |
+      Find deployments with more seats than the average for their product.
+      Ignore deployments with no seat count, both in the average and in the
+      results. Return deployment_id, product and seats.
+    reference: |
+      SELECT deployment_id, product, seats
+      FROM (SELECT deployment_id, product, seats,
+                   AVG(seats) OVER (PARTITION BY product) AS product_avg
+            FROM deployments
+            WHERE seats IS NOT NULL)
+      WHERE seats > product_avg
+tags: [cte, window, compare-to-average]

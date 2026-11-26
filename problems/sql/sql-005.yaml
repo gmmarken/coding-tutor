@@ -1,0 +1,31 @@
+id: sql-005
+track: sql
+topic: aggregates/count-distinct
+difficulty: easy
+title: Active users in June
+prompt: |
+  For each deployment with any activity in June 2026 (June 1 through June 30,
+  all day), count its distinct active users.
+
+  Return deployment_id and active_users. Row order doesn't matter.
+tables: [usage_events]
+reference: |
+  SELECT deployment_id, COUNT(DISTINCT user_id) AS active_users
+  FROM usage_events
+  WHERE event_ts >= TIMESTAMP '2026-06-01' AND event_ts < TIMESTAMP '2026-07-01'
+  GROUP BY deployment_id
+hints:
+  - One user can have many events. You want each user once per deployment.
+  - event_ts is a timestamp. BETWEEN '2026-06-01' AND '2026-06-30' stops at midnight on June 30 and drops the rest of that day. Use a half-open range instead.
+  - "SELECT deployment_id, COUNT(DISTINCT ___) FROM usage_events WHERE event_ts >= ___ AND event_ts < ___ GROUP BY deployment_id"
+variants:
+  - id: sql-005-v1
+    prompt: |
+      For each event_type, count the distinct users who did it in May 2026
+      (May 1 through May 31, all day). Return event_type and users.
+    reference: |
+      SELECT event_type, COUNT(DISTINCT user_id) AS users
+      FROM usage_events
+      WHERE event_ts >= TIMESTAMP '2026-05-01' AND event_ts < TIMESTAMP '2026-06-01'
+      GROUP BY event_type
+tags: [count-distinct, date-range]

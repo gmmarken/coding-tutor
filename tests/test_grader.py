@@ -47,7 +47,9 @@ def test_missing_and_extra_rows_are_listed_as_returned(grade):
     r = grade("SELECT * FROM (VALUES ('a', 1), ('b', 2), ('z', 9)) t(k, v)")
     assert not r.correct
     assert r.missing == (("c", 3),) and r.extra == (("z", 9),)  # 3, not 3.0
-    assert "1 row from the answer is missing" in r.summary
+    assert "Right number of rows (3), but 1 row has different values" in r.summary
+    fewer = grade("SELECT * FROM (VALUES ('a', 1), ('b', 2)) t(k, v)")
+    assert "Expected 3 rows, you returned 2 rows. 1 row from the answer is missing." == fewer.summary
 
 
 def test_duplicates_count(grade):
@@ -69,6 +71,12 @@ def test_text_compares_exactly(grade):
 def test_nulls_and_lists(grade):
     assert grade("SELECT NULL, [1, 2]", "SELECT NULL, [1.0, 2.0]").correct
     assert not grade("SELECT 0, [1, 2]", "SELECT NULL, [1, 2]").correct
+
+
+def test_midnight_timestamp_equals_date(grade):
+    ref = "SELECT DATE '2026-01-01' AS month"
+    assert grade("SELECT date_trunc('month', TIMESTAMP '2026-01-15 10:00')", ref).correct
+    assert not grade("SELECT TIMESTAMP '2026-01-01 00:00:01'", ref).correct
 
 
 def test_refused_or_broken_user_query_is_just_wrong(grade):

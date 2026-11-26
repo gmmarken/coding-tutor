@@ -12,7 +12,9 @@ the README's **Plan of attack**.
 - Problems use fixed dates (dataset "today" = `datagen.ANCHOR`), never `CURRENT_DATE`.
 - A problem with `order_matters: true` must have a reference ORDER BY that breaks every tie, and its prompt must say how ties are ordered. Otherwise a correct answer can be graded wrong.
 - Reference queries must return under 5,000 rows (the sandbox cap); the grader raises if one doesn't.
-- Reference answers are written by a human or verified by one. Don't add AI-generated problems or variants without a verified reference.
+- Reference answers are written by a human or verified by one.
+- A variant that uses different tables from its problem must list them (`tables:`). A test checks every reference uses exactly its declared tables.
+- Every new problem needs a naive wrong answer that the grader catches (the trap it teaches), checked before it's added. The topic plan is `docs/sql-problem-plan.md`. Don't add AI-generated problems or variants without a verified reference.
 - Run `.venv/bin/python -m pytest` and `.venv/bin/python -m tutor.problems` before committing.
 - Tests and demos must never write to the real `data/`. Point them at temp files (patch `tutor.paths`, or set `CODING_TUTOR_DATA_DIR`). `data/attempts.duckdb` is the user's real practice history.
 

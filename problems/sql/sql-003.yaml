@@ -1,0 +1,34 @@
+id: sql-003
+track: sql
+topic: joins/left-join
+difficulty: easy
+title: Tickets per enterprise customer
+prompt: |
+  The enterprise team wants a ticket count for every enterprise customer,
+  including customers who have never opened a ticket (they should show 0).
+
+  Return customer_id, company_name and ticket_count. Row order doesn't matter.
+tables: [customers, tickets]
+reference: |
+  SELECT c.customer_id, c.company_name, COUNT(t.ticket_id) AS ticket_count
+  FROM customers AS c
+  LEFT JOIN tickets AS t ON t.customer_id = c.customer_id
+  WHERE c.plan_tier = 'enterprise'
+  GROUP BY c.customer_id, c.company_name
+hints:
+  - Customers with no tickets still need a row. Which join keeps them?
+  - After a LEFT JOIN, COUNT(*) counts the NULL row as 1. COUNT(some_ticket_column) only counts real matches.
+  - "SELECT c.customer_id, c.company_name, COUNT(___) AS ticket_count FROM customers c LEFT JOIN tickets t ON ___ WHERE c.plan_tier = 'enterprise' GROUP BY ___"
+variants:
+  - id: sql-003-v1
+    tables: [customers, deployments]
+    prompt: |
+      Count deployments for every starter-tier customer, including customers
+      with none (show 0). Return customer_id, company_name and deployment_count.
+    reference: |
+      SELECT c.customer_id, c.company_name, COUNT(d.deployment_id) AS deployment_count
+      FROM customers AS c
+      LEFT JOIN deployments AS d ON d.customer_id = c.customer_id
+      WHERE c.plan_tier = 'starter'
+      GROUP BY c.customer_id, c.company_name
+tags: [left-join, count, zero-rows]

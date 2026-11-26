@@ -24,6 +24,7 @@ hints:
   - "SELECT UPPER(TRIM(region)) AS region, COUNT(*) AS customer_count FROM customers GROUP BY ___ HAVING ___ ORDER BY ___"
 variants:
   - id: sql-002-v1
+    tables: [tickets]
     prompt: |
       Support wants ticket counts by priority, only for priorities with more
       than 100 tickets. Priority was typed by hand too, so normalize it to upper

@@ -1,0 +1,33 @@
+id: sql-008
+track: sql
+topic: dates/arithmetic
+difficulty: medium
+title: Days to go live
+prompt: |
+  The deployment team wants to know how long implementation takes. For each
+  product, compute the average number of days from started_at to went_live_at,
+  counting only deployments that actually went live. Round to 1 decimal place.
+
+  Return product and avg_days_to_live. Row order doesn't matter.
+tables: [deployments]
+reference: |
+  SELECT product, ROUND(AVG(went_live_at - started_at), 1) AS avg_days_to_live
+  FROM deployments
+  WHERE went_live_at IS NOT NULL
+  GROUP BY product
+hints:
+  - Subtracting one DATE from another in DuckDB gives a whole number of days.
+  - Deployments that never went live have a NULL went_live_at. Decide whether they belong in the average (they don't), and round only at the end.
+  - "SELECT product, ROUND(AVG(___ - ___), 1) FROM deployments WHERE ___ GROUP BY product"
+variants:
+  - id: sql-008-v1
+    prompt: |
+      For churned deployments only, compute the average number of days from
+      went_live_at to churned_at per product, rounded to 1 decimal place.
+      Return product and avg_days_live.
+    reference: |
+      SELECT product, ROUND(AVG(churned_at - went_live_at), 1) AS avg_days_live
+      FROM deployments
+      WHERE status = 'churned'
+      GROUP BY product
+tags: [date-diff, average, nulls]

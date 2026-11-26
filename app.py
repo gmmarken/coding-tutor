@@ -8,18 +8,17 @@ them, and reveal the answer only after a submit. Every attempt is logged.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pandas as pd
 import streamlit as st
 
 from tutor import datagen, paths
 from tutor.attempts import MIN_EXPLAIN_WORDS, AttemptLog, RuleError
+from tutor.drill import TARGET_SECONDS, DrillItem, build_queue, due_now
 from tutor.grader import grade_problem
 from tutor.problems import HINT_LEVELS, Problem, ProblemError, load_problems
 from tutor.sandbox import run_query
-
-TARGET_SECONDS = 300
 
 st.set_page_config(page_title="Coding tutor", page_icon="🧮", layout="wide")
 st.markdown("""<style>
@@ -69,13 +68,45 @@ s = state()
 
 # --- sidebar: pick a problem -----------------------------------------------------------
 history = log.history()
+by_id = {p.id: p for p in problems}
 solved_ids = {a.problem_id for a in history if a.solved}
+queue = build_queue(problems, history)
+due = due_now(queue, date.today())
+# Starting a drill attempt changes the history, so its item may stop being due. Keep the
+# item you started pinned on the page until you move on with New attempt.
+pinned: DrillItem | None = s.get("drill_pinned")
+if pinned and pinned.version_id not in s.open_attempts:
+    pinned = s["drill_pinned"] = None
+if pinned:
+    due = [pinned, *(i for i in due if i.problem_id != pinned.problem_id)]
+queued_ids = {i.problem_id for i in queue}
+
 with st.sidebar:
-    st.header("Problems")
-    st.caption(f"{len(solved_ids & {p.id for p in problems})} of {len(problems)} solved at least once")
-    problem: Problem = st.selectbox(
-        "Problem", problems, key="problem",
-        format_func=lambda p: f"{'✅' if p.id in solved_ids else '◻️'} {p.id} · {p.title} ({p.difficulty})")
+    mode = st.radio("Mode", ["all", "drill"], key="mode", label_visibility="collapsed",
+                    format_func=lambda m: "All problems" if m == "all" else f"Drill queue ({len(due)} due)")
+    drilling = mode == "drill"
+    if not drilling:
+        st.caption(f"{len(solved_ids & set(by_id))} of {len(problems)} solved at least once · "
+                   "🔁 = in the drill queue")
+        problem: Problem = st.selectbox(
+            "Problem", problems, key="problem",
+            format_func=lambda p: (f"{'🔁' if p.id in queued_ids else '✅' if p.id in solved_ids else '◻️'} "
+                                   f"{p.id} · {p.title} ({p.difficulty})"))
+        variant_id = None
+    else:
+        st.caption("Problems you didn't solve cleanly (first submit, no hints, no reveal, "
+                   "under 5:00). Each stays here until you do.")
+        if not due:
+            later = [f"{i.problem_id} on {i.due:%b %-d}" for i in queue]
+            st.info("Nothing due right now." + (f" Coming up: {', '.join(later)}." if later else ""))
+            st.stop()
+        item: DrillItem = st.selectbox(
+            "Due now", due, key="drill_item",
+            format_func=lambda i: (f"🔁 {i.problem_id} · {by_id[i.problem_id].title} · "
+                                   f"{'new variant' if i.kind == 'variant' else 'retry'}"))
+        st.caption(f"Last time: {', '.join(item.reasons)} · missed {item.misses}×")
+        problem, variant_id = by_id[item.problem_id], item.variant_id
+
     mine = [a for a in history if a.problem_id == problem.id]
     if mine:
         solved = [a for a in mine if a.solved]
@@ -83,15 +114,23 @@ with st.sidebar:
         st.caption(f"{len(mine)} attempt(s) · {len(solved)} solved"
                    + (f" · best {clock(best)}" if best is not None else ""))
 
-st.title(problem.title)
-st.caption(f"{problem.id} · {problem.topic} · {problem.difficulty} · tables: {', '.join(problem.tables)}")
+variant = next((v for v in problem.variants if v.id == variant_id), None)
+prompt = variant.prompt if variant else problem.prompt
+reference = variant.reference if variant else problem.reference
+tables = variant.tables if variant else problem.tables
+version_id = variant_id or problem.id
 
-attempt_id = s.open_attempts.get(problem.id)
+st.title(f"Variant: {problem.topic.split('/')[-1].replace('-', ' ')}" if variant else problem.title)
+st.caption(f"{version_id} · {problem.topic} · {problem.difficulty} · tables: {', '.join(tables)}")
+
+attempt_id = s.open_attempts.get(version_id)
 if attempt_id is None:
     st.write("The prompt and the clock start together. Target: under "
              f"{clock(TARGET_SECONDS)}, including explaining your approach.")
     if st.button("Start", type="primary", key="start"):
-        s.open_attempts[problem.id] = log.start(problem)
+        s.open_attempts[version_id] = log.start(problem, variant_id=variant_id, is_retry=drilling)
+        if drilling:
+            s["drill_pinned"] = item
         st.rerun()
     st.stop()
 
@@ -119,10 +158,10 @@ left, right = st.columns([4, 1])
 with right:
     show_clock(attempt.started_at, attempt.seconds_to_solve)
 with left:
-    st.markdown(problem.prompt)
+    st.markdown(prompt)
 
 with st.expander("Schema", expanded=True):
-    for table in problem.tables:
+    for table in tables:
         st.markdown(f"**{table}**")
         st.dataframe(pd.DataFrame(datagen.TABLES[table], columns=["column", "type", "meaning"]),
                      hide_index=True, width="stretch")
@@ -172,7 +211,7 @@ try:
         out.clear()
         out["run"] = run_query(sql, paths.PRACTICE_DB)
     if submit_clicked:
-        grade = grade_problem(problem, sql, db_path=paths.PRACTICE_DB)
+        grade = grade_problem(problem, sql, variant_id, db_path=paths.PRACTICE_DB)
         log.submit(attempt_id, sql, grade)
         out.clear()
         out["grade"] = grade
@@ -184,7 +223,7 @@ try:
         log.reveal(attempt_id)
         st.rerun()
     if new_clicked:
-        del s.open_attempts[problem.id]
+        del s.open_attempts[version_id]
         st.rerun()
 except RuleError as exc:
     st.warning(str(exc))
@@ -222,4 +261,4 @@ if attempt.solved:
 
 if attempt.revealed:
     with st.expander("Reference answer", expanded=True):
-        st.code(problem.reference, language="sql")
+        st.code(reference, language="sql")

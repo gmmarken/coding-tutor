@@ -39,6 +39,18 @@ def test_every_sql_reference_runs_and_returns_rows(con):
             assert rows, f"{item_id}: reference returned no rows"
 
 
+def test_references_use_only_their_declared_tables():
+    import re
+    from tutor.datagen import TABLES
+    for p in load_problems():
+        if p.track != "sql":
+            continue
+        for item_id, query, declared in [(p.id, p.reference, p.tables),
+                                         *((v.id, v.reference, v.tables) for v in p.variants)]:
+            used = {t for t in TABLES if re.search(rf"\b{t}\b", query)}
+            assert used == set(declared), f"{item_id}: uses {sorted(used)}, declares {sorted(declared)}"
+
+
 def test_valid_problem_parses():
     p = parse_problem(dict(VALID_SQL), sql_path())
     assert p.track == "sql" and p.tables == ("customers",) and not p.order_matters

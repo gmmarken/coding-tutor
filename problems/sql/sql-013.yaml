@@ -1,0 +1,40 @@
+id: sql-013
+track: sql
+topic: dedup/business-key
+difficulty: medium
+title: Events by type, without the duplicates
+prompt: |
+  The ingestion pipeline sometimes loads the same event twice, either as an
+  identical row or under a new event_id. Treat events with the same
+  deployment_id, user_id, event_type and event_ts as one event.
+
+  Count deduplicated events per event_type for Q2 2026 (April 1 to June 30,
+  all day). Return event_type and events. Row order doesn't matter.
+tables: [usage_events]
+reference: |
+  SELECT event_type, COUNT(*) AS events
+  FROM (
+      SELECT DISTINCT deployment_id, user_id, event_type, event_ts
+      FROM usage_events
+      WHERE event_ts >= TIMESTAMP '2026-04-01' AND event_ts < TIMESTAMP '2026-07-01'
+  ) AS deduped
+  GROUP BY event_type
+hints:
+  - event_id can't tell you what's a duplicate, because a re-loaded event gets a new one. What does identify an event?
+  - Deduplicate first on the business key (deployment, user, type, timestamp), then count. SELECT DISTINCT on just those columns, or ROW_NUMBER() partitioned by them, both work.
+  - "SELECT event_type, COUNT(*) FROM (SELECT DISTINCT ___ FROM usage_events WHERE ___) GROUP BY event_type"
+variants:
+  - id: sql-013-v1
+    prompt: |
+      Using the same rule (same deployment_id, user_id, event_type and
+      event_ts = one event), count deduplicated events per deployment for May
+      2026. Return deployment_id and events.
+    reference: |
+      SELECT deployment_id, COUNT(*) AS events
+      FROM (
+          SELECT DISTINCT deployment_id, user_id, event_type, event_ts
+          FROM usage_events
+          WHERE event_ts >= TIMESTAMP '2026-05-01' AND event_ts < TIMESTAMP '2026-06-01'
+      ) AS deduped
+      GROUP BY deployment_id
+tags: [dedup, distinct, business-key]

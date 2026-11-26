@@ -1,0 +1,49 @@
+id: sql-012
+track: sql
+topic: windows/running-total
+difficulty: medium
+title: Cumulative billings in 2025
+prompt: |
+  Finance wants net billings per invoice month for 2025, plus a running total
+  through the year. Net billings are the sum of amount_usd over invoices that
+  aren't void (credit notes count, and they're negative).
+
+  Return month (first day of the month, as a date), billed and
+  cumulative_billed, oldest month first.
+tables: [invoices]
+reference: |
+  WITH monthly AS (
+      SELECT CAST(date_trunc('month', invoice_date) AS DATE) AS month,
+             SUM(amount_usd) AS billed
+      FROM invoices
+      WHERE status <> 'void'
+        AND invoice_date >= DATE '2025-01-01' AND invoice_date < DATE '2026-01-01'
+      GROUP BY 1
+  )
+  SELECT month, billed, SUM(billed) OVER (ORDER BY month) AS cumulative_billed
+  FROM monthly
+  ORDER BY month
+order_matters: true
+hints:
+  - First get one number per month, then add them up as you go down the months.
+  - SUM(x) OVER (ORDER BY month) is a running total. A window over an aggregate works best when the monthly totals already exist, in a CTE.
+  - "WITH monthly AS (SELECT date_trunc('month', invoice_date) AS month, SUM(amount_usd) AS billed FROM invoices WHERE ___ GROUP BY 1) SELECT month, billed, SUM(billed) OVER (ORDER BY ___) FROM monthly ORDER BY month"
+variants:
+  - id: sql-012-v1
+    tables: [customers]
+    prompt: |
+      Sales wants new customers per signup month in 2025 and a running total
+      that starts from January 2025. Return month (first day, as a date),
+      new_customers and running_total, oldest month first.
+    reference: |
+      WITH monthly AS (
+          SELECT CAST(date_trunc('month', signup_date) AS DATE) AS month,
+                 COUNT(*) AS new_customers
+          FROM customers
+          WHERE signup_date >= DATE '2025-01-01' AND signup_date < DATE '2026-01-01'
+          GROUP BY 1
+      )
+      SELECT month, new_customers, SUM(new_customers) OVER (ORDER BY month) AS running_total
+      FROM monthly
+      ORDER BY month
+tags: [running-total, window, cte]

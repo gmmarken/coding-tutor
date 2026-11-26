@@ -1,0 +1,41 @@
+id: sql-009
+track: sql
+topic: windows/row-number
+difficulty: medium
+title: Each customer's latest ticket
+prompt: |
+  Account managers want to see the most recent ticket for every customer who
+  has opened one. If a customer opened two tickets at exactly the same time,
+  take the one with the higher ticket_id.
+
+  Return customer_id, ticket_id, opened_at and priority. Row order doesn't matter.
+tables: [tickets]
+reference: |
+  SELECT customer_id, ticket_id, opened_at, priority
+  FROM (
+      SELECT customer_id, ticket_id, opened_at, priority,
+             ROW_NUMBER() OVER (PARTITION BY customer_id
+                                ORDER BY opened_at DESC, ticket_id DESC) AS rn
+      FROM tickets
+  ) AS t
+  WHERE rn = 1
+hints:
+  - MAX(opened_at) gives you the time, but you also need the other columns from that same row.
+  - Number each customer's tickets from newest to oldest with ROW_NUMBER() OVER (PARTITION BY ... ORDER BY ...), then keep row 1. Put the tie-breaker in the ORDER BY.
+  - "SELECT ... FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY opened_at DESC, ___) AS rn FROM tickets) t WHERE rn = 1"
+variants:
+  - id: sql-009-v1
+    tables: [invoices]
+    prompt: |
+      Billing wants each customer's most recent invoice. If a customer has two
+      invoices on the same date, take the one with the higher invoice_id.
+      Return customer_id, invoice_id, invoice_date, amount_usd and status.
+    reference: |
+      SELECT customer_id, invoice_id, invoice_date, amount_usd, status
+      FROM (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY customer_id
+                                       ORDER BY invoice_date DESC, invoice_id DESC) AS rn
+          FROM invoices
+      ) AS i
+      WHERE rn = 1
+tags: [row-number, latest-per-group, window]

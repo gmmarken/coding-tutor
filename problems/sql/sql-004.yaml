@@ -1,0 +1,33 @@
+id: sql-004
+track: sql
+topic: joins/self-join
+difficulty: easy
+title: Subsidiaries and their parents
+prompt: |
+  Some customers are subsidiaries of another customer (parent_customer_id).
+  Finance wants every subsidiary listed next to its parent company.
+
+  Return subsidiary_id, subsidiary_name, parent_id and parent_name.
+  Row order doesn't matter.
+tables: [customers]
+reference: |
+  SELECT s.customer_id AS subsidiary_id, s.company_name AS subsidiary_name,
+         p.customer_id AS parent_id, p.company_name AS parent_name
+  FROM customers AS s
+  JOIN customers AS p ON p.customer_id = s.parent_customer_id
+hints:
+  - Both the subsidiary and the parent live in the same table.
+  - A self-join uses the same table twice under two aliases, joining one copy's parent_customer_id to the other copy's customer_id.
+  - "SELECT s.customer_id, s.company_name, p.customer_id, p.company_name FROM customers s JOIN customers p ON ___ = ___"
+variants:
+  - id: sql-004-v1
+    prompt: |
+      List every parent company with how many subsidiaries it has.
+      Return parent_id, parent_name and subsidiary_count.
+    reference: |
+      SELECT p.customer_id AS parent_id, p.company_name AS parent_name,
+             COUNT(*) AS subsidiary_count
+      FROM customers AS s
+      JOIN customers AS p ON p.customer_id = s.parent_customer_id
+      GROUP BY p.customer_id, p.company_name
+tags: [self-join]

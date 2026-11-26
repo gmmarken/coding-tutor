@@ -114,3 +114,41 @@ def test_offers_to_build_missing_practice_data(tmp_path, monkeypatch):
     assert "no practice data" in at.warning[0].value
     at.button(key="build").click().run()
     assert (tmp_path / "practice.duckdb").exists() and at.button(key="start")
+
+
+def test_drill_queue_offers_the_variant_after_a_miss(app):
+    explained(app)
+    app.button(key="hint").click().run()
+    area(app, "sql_").input(RIGHT)
+    app.button(key="submit").click().run()  # solved, but with a hint: not clean
+
+    app.radio(key="mode").set_value("drill").run()
+    assert not app.exception
+    assert app.radio(key="mode").format_func("drill") == "Drill queue (1 due)"
+    assert "new variant" in app.selectbox(key="drill_item").format_func(app.selectbox(key="drill_item").value)
+    assert any("Last time: 1 hint" in c.value for c in app.sidebar.caption)
+
+    started(app)
+    assert app.title[0].value == "Variant: anti join"
+    assert any("deleted from the CRM" in m.value for m in app.markdown)
+    area(app, "explain_").input("Keep deployments whose customer_id has no match in the customers table.")
+    app.button(key="lock").click().run()
+    area(app, "sql_").input("SELECT deployment_id, customer_id FROM deployments d WHERE NOT EXISTS "
+                            "(SELECT 1 FROM customers c WHERE c.customer_id = d.customer_id)")
+    app.button(key="submit").click().run()
+    assert any("Correct: 6 rows" in m.value for m in app.success)
+
+    latest = AttemptLog(paths.ATTEMPTS_DB).history()[-1]
+    assert latest.variant_id == "sql-001-v1" and latest.is_retry and latest.first_submit_correct
+
+
+def test_empty_drill_queue_says_so(app):
+    app.radio(key="mode").set_value("drill").run()
+    assert "Nothing due right now." in app.sidebar.info[0].value
+
+
+def test_clean_variant_solve_clears_the_queue_after_moving_on(app):
+    test_drill_queue_offers_the_variant_after_a_miss(app)
+    assert any("Correct" in m.value for m in app.success)  # still pinned on the page
+    app.button(key="new").click().run()
+    assert "Nothing due right now." in app.sidebar.info[0].value

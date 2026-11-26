@@ -1,0 +1,49 @@
+id: sql-015
+track: sql
+topic: joins/fan-out
+difficulty: medium
+title: Revenue and tickets side by side
+prompt: |
+  For each customer with at least one paid invoice and at least one ticket,
+  show their total paid revenue (sum of amount_usd over paid invoices, credit
+  notes included) and their number of tickets.
+
+  Return customer_id, paid_revenue and tickets. Row order doesn't matter.
+tables: [invoices, tickets]
+reference: |
+  WITH paid AS (
+      SELECT customer_id, SUM(amount_usd) AS paid_revenue
+      FROM invoices
+      WHERE status = 'paid'
+      GROUP BY customer_id
+  ),
+  ticket_counts AS (
+      SELECT customer_id, COUNT(*) AS tickets
+      FROM tickets
+      GROUP BY customer_id
+  )
+  SELECT p.customer_id, p.paid_revenue, t.tickets
+  FROM paid AS p
+  JOIN ticket_counts AS t ON t.customer_id = p.customer_id
+hints:
+  - Try joining invoices straight to tickets and look at one customer's revenue. Is it too big?
+  - A customer with 10 invoices and 5 tickets becomes 50 joined rows, so every invoice is counted 5 times (fan-out). Aggregate each table to one row per customer first, then join.
+  - "WITH paid AS (SELECT customer_id, SUM(amount_usd) ... GROUP BY customer_id), ticket_counts AS (SELECT customer_id, COUNT(*) ... GROUP BY customer_id) SELECT ... FROM paid JOIN ticket_counts USING (customer_id)"
+variants:
+  - id: sql-015-v1
+    tables: [deployments, usage_events]
+    prompt: |
+      For each product, show how many deployments it has (all of them, even
+      ones with no usage) and the total number of usage events across those
+      deployments (0 if none). Return product, deployments and events.
+    reference: |
+      WITH ev AS (
+          SELECT deployment_id, COUNT(*) AS n
+          FROM usage_events
+          GROUP BY deployment_id
+      )
+      SELECT d.product, COUNT(*) AS deployments, COALESCE(SUM(ev.n), 0) AS events
+      FROM deployments AS d
+      LEFT JOIN ev ON ev.deployment_id = d.deployment_id
+      GROUP BY d.product
+tags: [fan-out, pre-aggregate, cte, join]

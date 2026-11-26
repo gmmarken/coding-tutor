@@ -1,0 +1,53 @@
+id: sql-010
+track: sql
+topic: windows/top-n
+difficulty: medium
+title: Top 3 customers per region
+prompt: |
+  Sales wants the three customers with the most paid revenue in each region.
+  Paid revenue is the sum of amount_usd over a customer's paid invoices
+  (credit notes included). Clean the region first: upper case, no spaces.
+
+  Return region, customer_id, revenue and rank (1 = highest). Row order
+  doesn't matter.
+tables: [customers, invoices]
+reference: |
+  WITH revenue AS (
+      SELECT UPPER(TRIM(c.region)) AS region, c.customer_id, SUM(i.amount_usd) AS revenue
+      FROM invoices AS i
+      JOIN customers AS c ON c.customer_id = i.customer_id
+      WHERE i.status = 'paid'
+      GROUP BY 1, 2
+  ),
+  ranked AS (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY region ORDER BY revenue DESC) AS rank
+      FROM revenue
+  )
+  SELECT region, customer_id, revenue, rank
+  FROM ranked
+  WHERE rank <= 3
+hints:
+  - Two steps. First get one revenue number per customer, then rank customers within each region.
+  - A window function can't go in WHERE, so rank in a CTE or subquery and filter in the outer query. PARTITION BY region restarts the ranking for each region.
+  - "WITH revenue AS (SELECT UPPER(TRIM(c.region)) AS region, c.customer_id, SUM(i.amount_usd) AS revenue FROM ___ GROUP BY 1, 2) SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY ___ ORDER BY ___) AS rank FROM revenue) WHERE rank <= 3"
+variants:
+  - id: sql-010-v1
+    tables: [deployments, usage_events]
+    prompt: |
+      Product wants the two deployments with the most usage events for each
+      product. If two deployments have the same event count, the lower
+      deployment_id ranks higher. Return product, deployment_id, events and
+      rank (1 or 2).
+    reference: |
+      WITH counts AS (
+          SELECT d.product, d.deployment_id, COUNT(*) AS events
+          FROM usage_events AS e
+          JOIN deployments AS d ON d.deployment_id = e.deployment_id
+          GROUP BY 1, 2
+      )
+      SELECT product, deployment_id, events, rank
+      FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY product
+                                         ORDER BY events DESC, deployment_id) AS rank
+            FROM counts)
+      WHERE rank <= 2
+tags: [top-n, row-number, cte, window]
