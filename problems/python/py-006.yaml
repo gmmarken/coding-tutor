@@ -1,0 +1,58 @@
+id: py-006
+track: python
+topic: fundamentals/parsing
+difficulty: easy
+title: Parse a duration
+prompt: |
+  Write `parse_duration(text)` that turns strings like "1h 30m", "45m", "2H"
+  or "" into a whole number of minutes. Parts are separated by spaces; each
+  part is a number followed by h or m (either case).
+function: parse_duration
+starter: |
+  def parse_duration(text):
+      ...
+solution: |
+  def parse_duration(text):
+      minutes = 0
+      for part in text.lower().split():
+          number, unit = int(part[:-1]), part[-1]
+          minutes += number * 60 if unit == "h" else number
+      return minutes
+tests:
+  - {args: ["1h 30m"], expected: 90}
+  - {args: ["45m"], expected: 45}
+  - {args: ["2H"], expected: 120}
+  - {args: [""], expected: 0}
+  - {args: ["10m 1h"], expected: 70}
+hints:
+  - Split into parts, then for each part separate the number from its unit letter.
+  - "The unit is the last character (part[-1]) and the number is everything before it (int(part[:-1])). Lower-case the text first so H and h are treated the same."
+  - |
+    def parse_duration(text):
+        minutes = 0
+        for part in text.lower().split():
+            number, unit = ___, ___
+            minutes += ___
+        return minutes
+variants:
+  - id: py-006-v1
+    prompt: |
+      Write `parse_money(text)` that turns "$1,234.50" into 1234.5, "-$20"
+      into -20.0, and accounting-style "(15.00)" into -15.0.
+    function: parse_money
+    starter: |
+      def parse_money(text):
+          ...
+    solution: |
+      def parse_money(text):
+          t = text.strip()
+          negative = t.startswith("-") or (t.startswith("(") and t.endswith(")"))
+          digits = t.strip("-()").replace("$", "").replace(",", "")
+          value = float(digits)
+          return -value if negative else value
+    tests:
+      - {args: ["$1,234.50"], expected: 1234.5}
+      - {args: ["-$20"], expected: -20.0}
+      - {args: ["(15.00)"], expected: -15.0}
+      - {args: ["7"], expected: 7.0}
+tags: [parsing, strings]

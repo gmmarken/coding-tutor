@@ -1,0 +1,60 @@
+id: py-012
+track: python
+topic: dsa/hash-map
+difficulty: easy
+title: First repeated id
+prompt: |
+  Write `first_duplicate(ids)` that scans the list from left to right and
+  returns the first id that has already been seen, or None if no id repeats.
+  It should take one pass over the list.
+function: first_duplicate
+starter: |
+  def first_duplicate(ids):
+      ...
+solution: |
+  def first_duplicate(ids):
+      seen = set()
+      for x in ids:
+          if x in seen:
+              return x
+          seen.add(x)
+      return None
+tests:
+  - {args: [[3, 1, 4, 1, 5, 3]], expected: 1}
+  - {args: [[1, 2, 3]], expected: null}
+  - {args: [[]], expected: null}
+  - {args: [[7, 7]], expected: 7}
+  - {args: [[2, 5, 5, 2]], expected: 5}
+hints:
+  - Which repeat comes first is decided by when the second copy appears, not the first.
+  - Keep a set of ids seen so far. A set lookup is O(1), so one pass is O(n), while comparing every pair is O(n squared).
+  - |
+    def first_duplicate(ids):
+        seen = set()
+        for x in ids:
+            if ___:
+                return x
+            ___
+        return None
+variants:
+  - id: py-012-v1
+    prompt: |
+      Write `two_sum(nums, target)` that returns [i, j] with i < j where
+      nums[i] + nums[j] == target. Exactly one such pair exists. Do it in one
+      pass with a dict.
+    function: two_sum
+    starter: |
+      def two_sum(nums, target):
+          ...
+    solution: |
+      def two_sum(nums, target):
+          index = {}
+          for j, n in enumerate(nums):
+              if target - n in index:
+                  return [index[target - n], j]
+              index[n] = j
+    tests:
+      - {args: [[2, 7, 11, 15], 9], expected: [0, 1]}
+      - {args: [[3, 2, 4], 6], expected: [1, 2]}
+      - {args: [[5, 1, 5], 10], expected: [0, 2]}
+tags: [hash-set, one-pass, complexity]

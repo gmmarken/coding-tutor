@@ -1,0 +1,64 @@
+id: py-015
+track: python
+topic: debugging/mutable-default
+difficulty: medium
+title: Fix the leaky tag helper
+prompt: |
+  `add_tag(tag, tags=[])` should return a list of tags with `tag` added at the
+  end if it isn't already there. Called with just a tag, it should start from
+  an empty list every time. The tests call it several times in a row, and
+  later calls come back with tags from earlier ones.
+
+  In your approach, say why that happens, then fix it.
+function: add_tag
+starter: |
+  def add_tag(tag, tags=[]):
+      if tag not in tags:
+          tags.append(tag)
+      return tags
+solution: |
+  def add_tag(tag, tags=None):
+      tags = [] if tags is None else list(tags)
+      if tag not in tags:
+          tags.append(tag)
+      return tags
+tests:
+  - {args: [vip], expected: [vip]}
+  - {args: [churn-risk], expected: [churn-risk]}
+  - {args: [vip, [a]], expected: [a, vip]}
+  - {args: [a, [a]], expected: [a]}
+  - {args: [renewal], expected: [renewal]}
+hints:
+  - When is a default value like [] created? Once per call, or once when the def statement runs?
+  - Defaults are evaluated once, when the function is defined, so every call without tags shares and mutates the same list. Use None as the default and create a new list inside the function.
+  - |
+    def add_tag(tag, tags=None):
+        tags = [] if ___ else list(tags)
+        if tag not in tags:
+            tags.append(tag)
+        return tags
+variants:
+  - id: py-015-v1
+    prompt: |
+      `count_by_month(dates)` should count "YYYY-MM-DD" strings per month,
+      keyed "YYYY-MM". Its keys come out wrong. In your approach, say what the
+      bug is, then fix it.
+    function: count_by_month
+    starter: |
+      def count_by_month(dates):
+          counts = {}
+          for d in dates:
+              month = d[0:6]
+              counts[month] = counts.get(month, 0) + 1
+          return counts
+    solution: |
+      def count_by_month(dates):
+          counts = {}
+          for d in dates:
+              month = d[0:7]
+              counts[month] = counts.get(month, 0) + 1
+          return counts
+    tests:
+      - {args: [["2026-01-05", "2026-01-30", "2026-11-02"]], expected: {"2026-01": 2, "2026-11": 1}}
+      - {args: [[]], expected: {}}
+tags: [debugging, mutable-default, slicing]

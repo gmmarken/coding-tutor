@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from tutor import paths
+from tutor import ai_hints, paths
 from tutor.attempts import AttemptLog
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -20,6 +20,8 @@ RIGHT = ("SELECT c.customer_id, c.company_name FROM customers c WHERE NOT EXISTS
 def app(practice_db, tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "PRACTICE_DB", practice_db)
     monkeypatch.setattr(paths, "ATTEMPTS_DB", tmp_path / "attempts.duckdb")
+    # Never call the real API from tests, even on a machine with credentials.
+    monkeypatch.setattr(ai_hints, "credentials_present", lambda: False)
     at = AppTest.from_file(APP, default_timeout=30)
     at.run()
     assert not at.exception
@@ -165,6 +167,84 @@ def test_progress_view_empty_then_with_numbers(app):
     app.radio(key="mode").set_value("progress").run()
     assert not app.exception
     metrics = {m.label: m.value for m in app.metric}
-    assert metrics["Clean solves"] == "100%" and metrics["Problems tried"] == "1 / 30"
+    assert metrics["Clean solves"] == "100%" and metrics["Problems tried"] == "1 / 45"
     assert metrics["Streak"] == "1 day(s)"
     assert any("joins/anti-join" in str(df.value) for df in app.dataframe)
+
+
+def pick_python(app, problem_id):
+    app.radio(key="track").set_value("python").run()
+    app.selectbox(key="problem_python").set_value(problem_id).run()
+    assert not app.exception
+    return app
+
+
+def test_python_problem_full_loop(app):
+    pick_python(app, "py-001")
+    assert app.title[0].value == "Normalize a company name"
+    started(app)
+    assert any("normalize_name(' Acme  Co ')" in c.value for c in app.code)  # examples shown
+    code = area(app, "code_")
+    assert code.disabled and "def normalize_name" in code.value  # starter prefilled, locked
+    area(app, "explain_").input("Lower-case it, split on whitespace, and join the pieces with single spaces.")
+    app.button(key="lock").click().run()
+
+    area(app, "code_").input("def normalize_name(name):\n    return name.lower().strip()\n")
+    app.button(key="run").click().run()
+    assert any("Not graded" in w.value for w in [*app.warning, *app.info])
+    app.button(key="submit").click().run()
+    assert app.error[0].value.startswith("Passed 3 of 5")
+
+    area(app, "code_").input("def normalize_name(name):\n    return ' '.join(name.lower().split())\n")
+    app.button(key="submit").click().run()
+    assert any("All 5 test(s) passed." in s.value for s in app.success)
+    app.button(key="reveal").click().run()
+    assert any('" ".join(name.lower().split())' in c.value for c in app.code)
+    latest = AttemptLog(paths.ATTEMPTS_DB).history()[-1]
+    assert latest.problem_id == "py-001" and latest.solved and latest.track == "python"
+
+
+def test_ai_hints_off_without_credentials(app):
+    toggle = app.toggle(key="ai_hints")
+    assert toggle.value is False and toggle.disabled
+    assert any("no Anthropic credentials" in c.value for c in app.sidebar.caption)
+
+
+def test_ai_hint_shown_when_available(app, monkeypatch):
+    monkeypatch.setattr(ai_hints, "credentials_present", lambda: True)
+    seen = {}
+
+    def fake_generate(problem, level, secret=None, client=None, **context):
+        seen.update(context, level=level, secret=secret)
+        return "Which customers survive an inner join?"
+
+    monkeypatch.setattr(ai_hints, "generate", fake_generate)
+    app.run()
+    toggle = app.toggle(key="ai_hints")
+    assert not toggle.disabled  # credentials found: the switch can be turned on
+    toggle.set_value(True).run()
+    explained(app)
+    area(app, "sql_").input(WRONG)
+    app.button(key="submit").click().run()
+    app.button(key="hint").click().run()
+    assert any(m.value == "**Hint 1 · nudge · AI:** Which customers survive an inner join?" for m in app.markdown)
+    assert seen["code"] == WRONG and "Expected 42 rows" in seen["last_result"] and seen["level"] == 0
+    assert "LEFT JOIN deployments" in seen["secret"]  # passed only for the leak check
+
+    for _ in range(2):
+        app.button(key="hint").click().run()
+    assert any(m.value.startswith("**Hint 3 · skeleton:**") for m in app.markdown)  # never AI
+    assert AttemptLog(paths.ATTEMPTS_DB).history()[0].hints_used == 3
+
+
+def test_selection_survives_starting_and_locking(app):
+    """Regression: the label's status icon changes once an attempt starts, which used to
+    reset the dropdown to the first problem."""
+    app.selectbox(key="problem_sql").set_value("sql-009").run()
+    started(app)
+    assert app.title[0].value == "Each customer's latest ticket"
+    area(app, "explain_").input(APPROACH)
+    app.button(key="lock").click().run()
+    assert app.title[0].value == "Each customer's latest ticket"
+    assert app.selectbox(key="problem_sql").value == "sql-009"
+    assert "🔁 sql-009" in app.selectbox(key="problem_sql").format_func("sql-009")

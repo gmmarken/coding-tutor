@@ -1,0 +1,47 @@
+id: py-001
+track: python
+topic: fundamentals/strings
+difficulty: easy
+title: Normalize a company name
+prompt: |
+  Write `normalize_name(name)` that returns the company name in lower case,
+  with spaces trimmed from both ends and any run of whitespace inside (spaces,
+  tabs, newlines) collapsed to a single space.
+function: normalize_name
+starter: |
+  def normalize_name(name):
+      ...
+solution: |
+  def normalize_name(name):
+      return " ".join(name.lower().split())
+tests:
+  - {args: [" Acme  Co "], expected: "acme co"}
+  - {args: ["NORTHWIND LOGISTICS"], expected: "northwind logistics"}
+  - {args: ["  Harbor\tFoods\n"], expected: "harbor foods"}
+  - {args: [""], expected: ""}
+  - {args: ["summit"], expected: "summit"}
+hints:
+  - Three things happen to the string. Which built-in string methods cover each one?
+  - "str.split() with no argument splits on any run of whitespace and drops empty pieces, so ' '.join(s.split()) collapses and trims in one go."
+  - |
+    def normalize_name(name):
+        return " ".join(name.___().___())
+variants:
+  - id: py-001-v1
+    prompt: |
+      Write `clean_priority(p)` that turns a hand-typed priority like " p2",
+      "P3 " or "p 4" into the clean form "P2", "P3", "P4": upper case, with all
+      spaces removed (inside too).
+    function: clean_priority
+    starter: |
+      def clean_priority(p):
+          ...
+    solution: |
+      def clean_priority(p):
+          return "".join(p.split()).upper()
+    tests:
+      - {args: [" p2"], expected: "P2"}
+      - {args: ["P3 "], expected: "P3"}
+      - {args: ["p 4"], expected: "P4"}
+      - {args: ["P1"], expected: "P1"}
+tags: [strings, cleaning]

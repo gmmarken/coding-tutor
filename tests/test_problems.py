@@ -74,7 +74,7 @@ def test_invalid_problems_are_rejected(change, message):
 def test_other_tracks_need_their_own_answer_format():
     base = {k: v for k, v in VALID_SQL.items() if k not in ("tables", "reference")}
     with pytest.raises(ProblemError, match="tests"):
-        parse_problem({**base, "id": "py-900", "track": "python", "function": "f"},
+        parse_problem({**base, "id": "py-900", "track": "python", "function": "f", "solution": "def f(): pass"},
                       Path("problems/python/py-900.yaml"))
     concept = parse_problem({**base, "id": "concept-900", "track": "concept", "rubric": ["point"]},
                             Path("problems/concept/concept-900.yaml"))

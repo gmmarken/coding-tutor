@@ -1,0 +1,64 @@
+id: py-008
+track: python
+topic: pandas/merge
+difficulty: medium
+title: Anti-join in pandas
+prompt: |
+  `customers` has columns customer_id and company_name; `deployments` has
+  deployment_id and customer_id. Write `no_deployments(customers, deployments)`
+  returning a DataFrame with columns customer_id and company_name for the
+  customers that have no deployment. Row order doesn't matter.
+function: no_deployments
+order_matters: false
+starter: |
+  import pandas as pd
+
+  def no_deployments(customers, deployments):
+      ...
+solution: |
+  import pandas as pd
+
+  def no_deployments(customers, deployments):
+      merged = customers.merge(deployments[["customer_id"]].drop_duplicates(),
+                               on="customer_id", how="left", indicator=True)
+      return merged.loc[merged["_merge"] == "left_only", ["customer_id", "company_name"]]
+tests:
+  - args:
+      - {df: [{customer_id: 1, company_name: Acme}, {customer_id: 2, company_name: Beta}, {customer_id: 3, company_name: Cobalt}]}
+      - {df: [{deployment_id: 10, customer_id: 1}, {deployment_id: 11, customer_id: 1}, {deployment_id: 12, customer_id: 9}]}
+    expected: {df: [{customer_id: 2, company_name: Beta}, {customer_id: 3, company_name: Cobalt}]}
+  - args:
+      - {df: [{customer_id: 1, company_name: Acme}]}
+      - {df: [{deployment_id: 10, customer_id: 1}]}
+    expected: {df: []}
+hints:
+  - This is the SQL anti-join from sql-001, in pandas. You want the customers with no match on the other side.
+  - "Either filter with ~customers['customer_id'].isin(deployments['customer_id']), or merge with how='left', indicator=True and keep the rows where _merge == 'left_only'."
+  - |
+    def no_deployments(customers, deployments):
+        has = customers["customer_id"].isin(___)
+        return customers.loc[___, ["customer_id", "company_name"]]
+variants:
+  - id: py-008-v1
+    prompt: |
+      Same tables. Write `orphan_deployments(customers, deployments)` returning
+      a DataFrame with columns deployment_id and customer_id for deployments
+      whose customer_id isn't in customers.
+    function: orphan_deployments
+    starter: |
+      import pandas as pd
+
+      def orphan_deployments(customers, deployments):
+          ...
+    solution: |
+      import pandas as pd
+
+      def orphan_deployments(customers, deployments):
+          mask = ~deployments["customer_id"].isin(customers["customer_id"])
+          return deployments.loc[mask, ["deployment_id", "customer_id"]]
+    tests:
+      - args:
+          - {df: [{customer_id: 1, company_name: Acme}]}
+          - {df: [{deployment_id: 10, customer_id: 1}, {deployment_id: 12, customer_id: 9}]}
+        expected: {df: [{deployment_id: 12, customer_id: 9}]}
+tags: [pandas, merge, anti-join, isin]

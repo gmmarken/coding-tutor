@@ -17,7 +17,6 @@ from typing import Callable
 
 import duckdb
 
-from tutor.grader import GradeResult
 from tutor.paths import ATTEMPTS_DB
 from tutor.problems import HINT_LEVELS, Problem
 
@@ -153,7 +152,8 @@ class AttemptLog:
                         [attempt_id])
         return a.hints_used
 
-    def submit(self, attempt_id: int, code: str, grade: GradeResult) -> Attempt:
+    def submit(self, attempt_id: int, code: str, grade) -> Attempt:
+        """Log a graded submit. `grade` is a GradeResult (SQL) or PyGrade (Python)."""
         a = self.get(attempt_id)
         self._require_explained(a, "submit")
         now = self.now()
@@ -161,7 +161,7 @@ class AttemptLog:
             con.execute(
                 "INSERT INTO submissions (attempt_id, submitted_at, code, correct, summary, elapsed_ms) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
-                [attempt_id, now, code, grade.correct, grade.summary, grade.user.elapsed_ms])
+                [attempt_id, now, code, grade.correct, grade.summary, grade.elapsed_ms])
             first = grade.correct if a.submissions == 0 else a.first_submit_correct
             solved_at, seconds = a.solved_at, a.seconds_to_solve
             if grade.correct and not a.solved:

@@ -1,0 +1,66 @@
+id: py-009
+track: python
+topic: pandas/nulls
+difficulty: medium
+title: Fill missing seats with the product median
+prompt: |
+  `deployments` has columns deployment_id, product and seats (some missing).
+  Write `fill_seats(deployments)` returning a DataFrame with columns
+  deployment_id and seats, where each missing seat count is replaced with the
+  median seats of deployments of the same product. Keep the input row order.
+function: fill_seats
+starter: |
+  import pandas as pd
+
+  def fill_seats(deployments):
+      ...
+solution: |
+  import pandas as pd
+
+  def fill_seats(deployments):
+      median = deployments.groupby("product")["seats"].transform("median")
+      out = deployments[["deployment_id"]].copy()
+      out["seats"] = deployments["seats"].fillna(median)
+      return out
+tests:
+  - args:
+      - {df: [{deployment_id: 1, product: Atlas, seats: 10}, {deployment_id: 2, product: Atlas, seats: null}, {deployment_id: 3, product: Atlas, seats: 30}, {deployment_id: 4, product: Beacon, seats: 5}, {deployment_id: 5, product: Beacon, seats: null}]}
+    expected: {df: [{deployment_id: 1, seats: 10}, {deployment_id: 2, seats: 20}, {deployment_id: 3, seats: 30}, {deployment_id: 4, seats: 5}, {deployment_id: 5, seats: 5}]}
+  - args:
+      - {df: [{deployment_id: 7, product: Compass, seats: 25}]}
+    expected: {df: [{deployment_id: 7, seats: 25}]}
+hints:
+  - Each row needs its own product's median, so you want a per-group value lined up with the original rows.
+  - "groupby('product')['seats'].transform('median') returns a Series the same length as the frame, aligned row by row. fillna() takes that Series."
+  - |
+    def fill_seats(deployments):
+        median = deployments.groupby(___)["seats"].transform(___)
+        out = deployments[["deployment_id"]].copy()
+        out["seats"] = deployments["seats"].fillna(___)
+        return out
+variants:
+  - id: py-009-v1
+    prompt: |
+      Write `missing_report(df)` returning a DataFrame with columns column and
+      missing: the number of missing values in each column of df, only for
+      columns with at least one missing value, in the order the columns
+      appear in df.
+    function: missing_report
+    starter: |
+      import pandas as pd
+
+      def missing_report(df):
+          ...
+    solution: |
+      import pandas as pd
+
+      def missing_report(df):
+          counts = df.isna().sum()
+          counts = counts[counts > 0]
+          return counts.rename_axis("column").reset_index(name="missing")
+    tests:
+      - args: [{df: [{a: 1, b: null, c: x}, {a: null, b: null, c: y}]}]
+        expected: {df: [{column: a, missing: 1}, {column: b, missing: 2}]}
+      - args: [{df: [{a: 1}]}]
+        expected: {df: []}
+tags: [pandas, nulls, transform, fillna]

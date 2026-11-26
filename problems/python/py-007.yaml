@@ -1,0 +1,61 @@
+id: py-007
+track: python
+topic: pandas/groupby
+difficulty: easy
+title: Tickets by priority in pandas
+prompt: |
+  `tickets` is a DataFrame with columns ticket_id and priority. Priority was
+  typed by hand ("p1", "P1 "). Write `tickets_by_priority(tickets)` that returns
+  a DataFrame with columns priority (cleaned: upper case, trimmed) and tickets
+  (the count). Row order doesn't matter.
+function: tickets_by_priority
+order_matters: false
+starter: |
+  import pandas as pd
+
+  def tickets_by_priority(tickets):
+      ...
+solution: |
+  import pandas as pd
+
+  def tickets_by_priority(tickets):
+      clean = tickets["priority"].str.strip().str.upper()
+      return clean.value_counts().rename_axis("priority").reset_index(name="tickets")
+tests:
+  - args: [{df: [{ticket_id: 1, priority: "P1"}, {ticket_id: 2, priority: "p1"}, {ticket_id: 3, priority: "P2 "}]}]
+    expected: {df: [{priority: P1, tickets: 2}, {priority: P2, tickets: 1}]}
+  - args: [{df: [{ticket_id: 9, priority: " p4"}]}]
+    expected: {df: [{priority: P4, tickets: 1}]}
+  - args: [{df: [{ticket_id: 1, priority: P3}, {ticket_id: 2, priority: P3}, {ticket_id: 3, priority: P3}, {ticket_id: 4, priority: p2}]}]
+    expected: {df: [{priority: P3, tickets: 3}, {priority: P2, tickets: 1}]}
+hints:
+  - Clean the column first, then count each value.
+  - "df['col'].str.strip().str.upper() cleans the column. groupby(...).size() or value_counts() counts. Either gives a Series, so turn it back into a two-column DataFrame with reset_index(name=...)."
+  - |
+    def tickets_by_priority(tickets):
+        clean = tickets["priority"].str.___().str.___()
+        return clean.value_counts().rename_axis("priority").reset_index(name=___)
+variants:
+  - id: py-007-v1
+    prompt: |
+      `invoices` has columns tier, amount and status. Write
+      `revenue_by_tier(invoices)` returning a DataFrame with columns tier and
+      revenue: the sum of amount over invoices whose status isn't "void".
+    function: revenue_by_tier
+    starter: |
+      import pandas as pd
+
+      def revenue_by_tier(invoices):
+          ...
+    solution: |
+      import pandas as pd
+
+      def revenue_by_tier(invoices):
+          kept = invoices[invoices["status"] != "void"]
+          return kept.groupby("tier", as_index=False)["amount"].sum().rename(columns={"amount": "revenue"})
+    tests:
+      - args: [{df: [{tier: growth, amount: 100, status: paid}, {tier: growth, amount: 50, status: void}, {tier: starter, amount: 20, status: open}]}]
+        expected: {df: [{tier: growth, revenue: 100}, {tier: starter, revenue: 20}]}
+      - args: [{df: [{tier: enterprise, amount: 10.5, status: paid}, {tier: enterprise, amount: -2.5, status: paid}]}]
+        expected: {df: [{tier: enterprise, revenue: 8}]}
+tags: [pandas, groupby, cleaning]

@@ -6,7 +6,10 @@ Every problem carries a `track`. Each track has its own answer format, and later
 its own grader, so a new track (behavioral, case) needs no schema change:
 
   sql      -> reference: a SELECT query; order_matters: true/false
-  python   -> function: name; tests: [{args: [...], expected: ...}]
+  python   -> function: name; solution: working code; tests: [{args: [...], expected: ...}];
+              starter: optional code shown in the editor (a buggy version for bug-fix
+              problems); order_matters (default true) for list and DataFrame results.
+              An arg or expected value of {df: [records]} is a pandas DataFrame.
   concept  -> rubric: [points a good spoken answer covers]
   behavioral, case -> rubric (reserved for v2)
 """
@@ -40,6 +43,9 @@ class Variant:
     reference: str | None = None
     tests: tuple[dict, ...] = ()
     tables: tuple[str, ...] = ()  # sql: the tables this variant uses (defaults to the problem's)
+    function: str | None = None   # python: defaults to the problem's
+    starter: str | None = None    # python: code shown in the editor
+    solution: str | None = None   # python: a working answer (for reveal and test checks)
 
 
 @dataclass(frozen=True)
@@ -58,6 +64,8 @@ class Problem:
     order_matters: bool = False
     function: str | None = None
     tests: tuple[dict, ...] = ()
+    starter: str | None = None
+    solution: str | None = None
     rubric: tuple[str, ...] = ()
     variants: tuple[Variant, ...] = field(default_factory=tuple)
 
@@ -115,7 +123,13 @@ def parse_problem(raw: Any, path: Path) -> Problem:
         _require(isinstance(order, bool), path, "order_matters must be true or false")
         fields.update(tables=tuple(tables), reference=reference, order_matters=order)
     elif track == "python":
-        fields.update(function=_text(raw, "function", path),
+        starter = raw.get("starter")
+        _require(starter is None or (isinstance(starter, str) and starter.strip()), path,
+                 "starter must be non-empty code if given")
+        order = raw.get("order_matters", True)
+        _require(isinstance(order, bool), path, "order_matters must be true or false")
+        fields.update(function=_text(raw, "function", path), solution=_text(raw, "solution", path),
+                      starter=starter, order_matters=order,
                       tests=_check_tests(raw.get("tests"), path, "tests"))
     else:
         rubric = raw.get("rubric")
@@ -139,8 +153,13 @@ def parse_problem(raw: Any, path: Path) -> Problem:
             variants.append(Variant(vid, _text(v, "prompt", path), reference=ref,
                                     tables=tuple(v_tables)))
         elif track == "python":
+            v_starter = v.get("starter")
+            _require(v_starter is None or (isinstance(v_starter, str) and v_starter.strip()), path,
+                     f"{where}.starter must be non-empty code if given")
             variants.append(Variant(vid, _text(v, "prompt", path),
-                                    tests=_check_tests(v.get("tests"), path, f"{where}.tests")))
+                                    tests=_check_tests(v.get("tests"), path, f"{where}.tests"),
+                                    function=v.get("function") or fields["function"],
+                                    starter=v_starter, solution=_text(v, "solution", path)))
         else:
             variants.append(Variant(vid, _text(v, "prompt", path)))
 

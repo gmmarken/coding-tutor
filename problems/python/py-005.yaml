@@ -1,0 +1,50 @@
+id: py-005
+track: python
+topic: fundamentals/grouping
+difficulty: easy
+title: Group tickets by customer
+prompt: |
+  Write `group_tickets(pairs)`. Each pair is [customer_id, ticket_id]. Return a
+  dict mapping each customer_id to the sorted list of its ticket ids.
+function: group_tickets
+starter: |
+  def group_tickets(pairs):
+      ...
+solution: |
+  def group_tickets(pairs):
+      groups = {}
+      for customer_id, ticket_id in pairs:
+          groups.setdefault(customer_id, []).append(ticket_id)
+      return {c: sorted(t) for c, t in groups.items()}
+tests:
+  - {args: [[[1, 30], [2, 11], [1, 12]]], expected: {1: [12, 30], 2: [11]}}
+  - {args: [[]], expected: {}}
+  - {args: [[[5, 3], [5, 1], [5, 2]]], expected: {5: [1, 2, 3]}}
+hints:
+  - Build a dict of lists, appending each ticket to its customer's list, then sort each list at the end.
+  - dict.setdefault(key, []).append(x) creates the list the first time a key appears. collections.defaultdict(list) works too.
+  - |
+    def group_tickets(pairs):
+        groups = {}
+        for customer_id, ticket_id in pairs:
+            groups.setdefault(___, []).append(___)
+        return {c: sorted(t) for c, t in groups.items()}
+variants:
+  - id: py-005-v1
+    prompt: |
+      Write `invert(regions)` that takes a dict mapping company name to region
+      and returns a dict mapping each region to the sorted list of company names.
+    function: invert
+    starter: |
+      def invert(regions):
+          ...
+    solution: |
+      def invert(regions):
+          out = {}
+          for name, region in regions.items():
+              out.setdefault(region, []).append(name)
+          return {r: sorted(n) for r, n in out.items()}
+    tests:
+      - {args: [{acme: NA, zeta: EMEA, beta: NA}], expected: {NA: [acme, beta], EMEA: [zeta]}}
+      - {args: [{}], expected: {}}
+tags: [dict, group-by]

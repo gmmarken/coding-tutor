@@ -1,0 +1,65 @@
+id: py-010
+track: python
+topic: pandas/pivot
+difficulty: medium
+title: Statuses as columns in pandas
+prompt: |
+  `deployments` has columns product and status. Write
+  `status_by_product(deployments)` returning one row per product with columns
+  product, live, churned and implementing, each holding a count. A status
+  that never appears still gets its column, filled with 0. Ignore any other
+  status. Row order doesn't matter.
+function: status_by_product
+order_matters: false
+starter: |
+  import pandas as pd
+
+  def status_by_product(deployments):
+      ...
+solution: |
+  import pandas as pd
+
+  def status_by_product(deployments):
+      table = pd.crosstab(deployments["product"], deployments["status"])
+      table = table.reindex(columns=["live", "churned", "implementing"], fill_value=0)
+      table.columns.name = None
+      return table.reset_index()
+tests:
+  - args: [{df: [{product: Atlas, status: live}, {product: Atlas, status: live}, {product: Atlas, status: churned}, {product: Beacon, status: implementing}]}]
+    expected: {df: [{product: Atlas, live: 2, churned: 1, implementing: 0}, {product: Beacon, live: 0, churned: 0, implementing: 1}]}
+  - args: [{df: [{product: Compass, status: live}, {product: Compass, status: cancelled}]}]
+    expected: {df: [{product: Compass, live: 1, churned: 0, implementing: 0}]}
+hints:
+  - You're counting combinations of two columns and spreading one of them across the columns.
+  - "pd.crosstab(rows, cols) counts the combinations. Its columns are only the statuses that appear, so reindex(columns=[...], fill_value=0) adds the missing ones and drops the extras."
+  - |
+    def status_by_product(deployments):
+        table = pd.crosstab(deployments["product"], deployments["status"])
+        table = table.reindex(columns=[___], fill_value=0)
+        table.columns.name = None
+        return table.reset_index()
+variants:
+  - id: py-010-v1
+    prompt: |
+      `customers` has columns region (hand-typed: "na", "EMEA ") and plan_tier.
+      Write `tiers_by_region(customers)` returning one row per region (cleaned:
+      upper case, trimmed) with columns region, starter, growth, enterprise.
+    function: tiers_by_region
+    starter: |
+      import pandas as pd
+
+      def tiers_by_region(customers):
+          ...
+    solution: |
+      import pandas as pd
+
+      def tiers_by_region(customers):
+          region = customers["region"].str.strip().str.upper().rename("region")
+          table = pd.crosstab(region, customers["plan_tier"])
+          table = table.reindex(columns=["starter", "growth", "enterprise"], fill_value=0)
+          table.columns.name = None
+          return table.reset_index()
+    tests:
+      - args: [{df: [{region: na, plan_tier: starter}, {region: "NA ", plan_tier: growth}, {region: EMEA, plan_tier: growth}]}]
+        expected: {df: [{region: NA, starter: 1, growth: 1, enterprise: 0}, {region: EMEA, starter: 0, growth: 1, enterprise: 0}]}
+tags: [pandas, pivot, crosstab, reindex]

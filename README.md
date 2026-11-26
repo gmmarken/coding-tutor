@@ -1,6 +1,7 @@
 # coding-tutor
 
-A local practice app for live SQL, Python and spoken-concept interview rounds.
+A local practice app for live SQL, Python and spoken-concept interview rounds:
+30 SQL problems and 15 Python problems, each with a variant for repeat drill.
 **AI to learn, not AI to do:** the model can coach, but it never writes your answer
 and never decides whether you got it right. Grading is deterministic.
 
@@ -13,7 +14,7 @@ Each step builds on the one before it. With step 5 done, the SQL track is comple
 3. ✅ **Practice loop:** Streamlit page with the schema view, explain-first lock, timer, run/submit, diff, hint ladder, reveal after the first submit.
 4. ✅ **SQL content, part 1:** topic mix set by what live technical screens test; first 15 problems; repeat-drill queue.
 5. ✅ **SQL content, part 2:** last 15 problems; progress dashboard; proof-log export.
-6. **Python track:** test-case runner and problems; Claude API hints with the hand-written ones as fallback.
+6. ✅ **Python track:** test-case runner and problems; Claude API hints with the hand-written ones as fallback.
 7. **Concept track:** spoken prompts scored against a rubric.
 
 Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.
@@ -56,10 +57,26 @@ summary (counts only, no answers or code) you can share as a record of practice.
 .venv/bin/python -m tutor.progress --out practice-log.md
 ```
 
+**Python track** (sidebar **Track**): fundamentals, pandas, easy algorithm problems and
+bug-fix problems. The editor starts with a stub (or the buggy code, for bug-fix problems).
+**Run** checks the examples shown with the prompt; **Submit** runs every test, including
+hidden edge cases. Your code runs in a separate, isolated Python process with a timeout and
+CPU and file-size limits, so an infinite loop can't freeze the app.
+
+**AI hints** (sidebar toggle): with Anthropic credentials (`ANTHROPIC_API_KEY`, or
+`ant auth login`), Claude writes the *nudge* and *concept* hints from your explanation, your
+code and the last grader result. It never sees the answer and never grades. Every AI hint
+passes a code-leak check before it's shown; anything that fails, an API error, or no
+credentials falls back to the hand-written hint. The *skeleton* hint is always
+hand-written. AI hints send the problem, your explanation and your code to the Anthropic API
+(synthetic data only). They use `claude-opus-5-5` at low effort, with server-side refusal
+fallbacks on.
+
 You can also grade an answer from the terminal:
 
 ```bash
 .venv/bin/python -m tutor.grader sql-001 --sql "SELECT ..."
+.venv/bin/python -m tutor.pyrunner py-001 --file my_answer.py
 ```
 
 ## How grading works
@@ -91,6 +108,8 @@ most. Reveal unlocks only after a submit.
 | `tutor/sandbox.py` | Runs one user query safely: SELECT only, read-only, timeout, row cap. |
 | `tutor/grader.py` | Compares result sets and builds the diff. Also a CLI. |
 | `tutor/progress.py` | Progress stats and the proof-log export. |
+| `tutor/pyrunner.py`, `tutor/_pychild.py` | Runs and grades Python answers in an isolated child process. |
+| `tutor/ai_hints.py` | Claude-written hints, the leak check and the fallback. |
 | `tutor/drill.py` | The repeat-drill queue. |
 | `tutor/attempts.py` | The attempt log and the practice rules. |
 | `tutor/paths.py` | File locations. Set `CODING_TUTOR_DATA_DIR` to move `data/`. |
@@ -121,8 +140,10 @@ variants:                            # same skill, different question; used by r
 tags: [anti-join]
 ```
 
-Python problems use `function` and `tests: [{args: [...], expected: ...}]` in place
-of `tables`/`reference`. Concept, behavioral and case problems use `rubric: [...]`.
+Python problems use `function`, `solution` (a working answer, shown on reveal and checked
+against the tests), an optional `starter`, and `tests: [{args: [...], expected: ...}]` in
+place of `tables`/`reference`. `{df: [records]}` stands for a pandas DataFrame in args and
+expected values. `order_matters` defaults to true for Python. Concept, behavioral and case problems use `rubric: [...]`.
 
 ## Data and privacy
 

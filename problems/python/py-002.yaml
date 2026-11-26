@@ -1,0 +1,54 @@
+id: py-002
+track: python
+topic: fundamentals/dicts
+difficulty: easy
+title: Count priorities
+prompt: |
+  Write `count_priorities(priorities)` that takes a list of hand-typed ticket
+  priorities and returns a dict mapping each cleaned priority (upper case,
+  spaces trimmed) to how many times it appears. An empty list gives {}.
+function: count_priorities
+starter: |
+  def count_priorities(priorities):
+      ...
+solution: |
+  def count_priorities(priorities):
+      counts = {}
+      for p in priorities:
+          key = p.strip().upper()
+          counts[key] = counts.get(key, 0) + 1
+      return counts
+tests:
+  - {args: [["P1", "p1", "P2 "]], expected: {P1: 2, P2: 1}}
+  - {args: [[]], expected: {}}
+  - {args: [["P3", "P3", " p3 ", "P4"]], expected: {P3: 3, P4: 1}}
+hints:
+  - Clean each value first, then keep a running count per cleaned value.
+  - Use a dict where counts.get(key, 0) + 1 handles keys you haven't seen yet. collections.Counter works too.
+  - |
+    def count_priorities(priorities):
+        counts = {}
+        for p in priorities:
+            key = ___
+            counts[key] = counts.get(key, 0) + 1
+        return counts
+variants:
+  - id: py-002-v1
+    prompt: |
+      Write `count_words(text)` that returns a dict mapping each word (lower
+      case, split on whitespace) to how many times it appears.
+    function: count_words
+    starter: |
+      def count_words(text):
+          ...
+    solution: |
+      def count_words(text):
+          counts = {}
+          for w in text.lower().split():
+              counts[w] = counts.get(w, 0) + 1
+          return counts
+    tests:
+      - {args: ["the cat saw The dog"], expected: {the: 2, cat: 1, saw: 1, dog: 1}}
+      - {args: [""], expected: {}}
+      - {args: ["a  a\ta"], expected: {a: 3}}
+tags: [dict, counting]

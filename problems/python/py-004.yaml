@@ -1,0 +1,51 @@
+id: py-004
+track: python
+topic: fundamentals/loops
+difficulty: easy
+title: Running total
+prompt: |
+  Write `running_total(nums)` that returns a list where each element is the sum
+  of all numbers up to and including that position. An empty list gives [].
+function: running_total
+starter: |
+  def running_total(nums):
+      ...
+solution: |
+  def running_total(nums):
+      out, total = [], 0
+      for n in nums:
+          total += n
+          out.append(total)
+      return out
+tests:
+  - {args: [[1, 2, 3]], expected: [1, 3, 6]}
+  - {args: [[]], expected: []}
+  - {args: [[5, -2, 0.5]], expected: [5, 3, 3.5]}
+  - {args: [[10]], expected: [10]}
+hints:
+  - Keep one variable for the total so far, and add to it as you walk the list.
+  - Append the total after adding each number. itertools.accumulate does this too, but write the loop first.
+  - |
+    def running_total(nums):
+        out, total = [], 0
+        for n in nums:
+            ___
+        return out
+variants:
+  - id: py-004-v1
+    prompt: |
+      Write `moving_average(nums, k)` that returns the average of every window
+      of k consecutive numbers, rounded to 2 decimal places. A list of n
+      numbers gives n - k + 1 averages (none if k > n).
+    function: moving_average
+    starter: |
+      def moving_average(nums, k):
+          ...
+    solution: |
+      def moving_average(nums, k):
+          return [round(sum(nums[i:i + k]) / k, 2) for i in range(len(nums) - k + 1)]
+    tests:
+      - {args: [[1, 2, 3, 4], 2], expected: [1.5, 2.5, 3.5]}
+      - {args: [[1, 2], 3], expected: []}
+      - {args: [[3, 3, 4], 3], expected: [3.33]}
+tags: [loop, accumulate]

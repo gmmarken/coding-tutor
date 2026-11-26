@@ -3,8 +3,8 @@
     .venv/bin/streamlit run app.py
 
 Pick a problem, start the clock, explain your approach (the editor stays locked until you
-do), write SQL, run it as often as you like, submit for grading, take hints if you need
-them, and reveal the answer only after a submit. Every attempt is logged.
+do), write SQL or Python, run it as often as you like, submit for grading, take hints if
+you need them, and reveal the answer only after a submit. Every attempt is logged.
 """
 from __future__ import annotations
 
@@ -13,16 +13,19 @@ from datetime import date, datetime
 import pandas as pd
 import streamlit as st
 
-from tutor import datagen, paths, progress
+from tutor import ai_hints, datagen, paths, progress
 from tutor.attempts import MIN_EXPLAIN_WORDS, AttemptLog, RuleError
 from tutor.drill import TARGET_SECONDS, DrillItem, build_queue, due_now
 from tutor.grader import grade_problem
 from tutor.problems import HINT_LEVELS, Problem, ProblemError, load_problems
+from tutor.pyrunner import example_cases, grade_python, run_examples, show
 from tutor.sandbox import run_query
+
+TRACKS = {"sql": "SQL", "python": "Python"}
 
 st.set_page_config(page_title="Coding tutor", page_icon="🧮", layout="wide")
 st.markdown("""<style>
-[class*="st-key-sql_"] textarea { font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+[class*="st-key-sql_"] textarea, [class*="st-key-code_"] textarea { font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
 </style>""", unsafe_allow_html=True)
 
 
@@ -41,16 +44,32 @@ def frame(columns, rows) -> pd.DataFrame:
     return pd.DataFrame(list(rows), columns=names)
 
 
+def sticky(widget, label: str, options: list, name: str, **kwargs):
+    """A radio/selectbox that keeps its choice when its labels change.
+
+    Streamlit folds the displayed labels into a widget's identity, so a label that changes
+    (a status icon, a due count) makes it a new widget that falls back to its first option.
+    Remembering the choice and passing it back as the starting index keeps it put.
+    """
+    chosen = st.session_state.setdefault("sticky", {})
+    saved = chosen.get(name)
+    index = options.index(saved) if saved in options else 0
+    value = widget(label, options, index=index, key=name, **kwargs)
+    chosen[name] = value
+    return value
+
+
 def state() -> dict:
     """Per-browser-session state: the open attempt per problem, and the last output per attempt."""
     st.session_state.setdefault("open_attempts", {})
     st.session_state.setdefault("outputs", {})
+    st.session_state.setdefault("hint_texts", {})
     return st.session_state
 
 
 # --- setup ---------------------------------------------------------------------------
 try:
-    problems = [p for p in load_problems() if p.track == "sql"]
+    problems = [p for p in load_problems() if p.track in TRACKS]
 except ProblemError as exc:
     st.error(f"A problem file is broken, so the app can't start:\n\n{exc}")
     st.stop()
@@ -135,8 +154,8 @@ def show_progress() -> None:
 
 
 with st.sidebar:
-    mode = st.radio("Mode", list(MODES), key="mode", label_visibility="collapsed",
-                    format_func=MODES.get)
+    mode = sticky(st.radio, "Mode", list(MODES), "mode", label_visibility="collapsed",
+                  format_func=MODES.get)
     drilling = mode == "drill"
     if mode == "progress":
         st.caption("Counts graded attempts only. Nothing here leaves your laptop unless you "
@@ -147,12 +166,16 @@ if mode == "progress":
 
 with st.sidebar:
     if not drilling:
-        st.caption(f"{len(solved_ids & set(by_id))} of {len(problems)} solved at least once · "
+        track = sticky(st.radio, "Track", list(TRACKS), "track", horizontal=True, format_func=TRACKS.get)
+        listed = [p for p in problems if p.track == track]
+        st.caption(f"{len(solved_ids & {p.id for p in listed})} of {len(listed)} solved at least once · "
                    "🔁 = in the drill queue")
-        problem: Problem = st.selectbox(
-            "Problem", problems, key="problem",
-            format_func=lambda p: (f"{'🔁' if p.id in queued_ids else '✅' if p.id in solved_ids else '◻️'} "
-                                   f"{p.id} · {p.title} ({p.difficulty})"))
+        # Values are stable ids, and sticky() keeps the choice when a status icon changes.
+        problem_id = sticky(
+            st.selectbox, "Problem", [p.id for p in listed], f"problem_{track}",
+            format_func=lambda pid: (f"{'🔁' if pid in queued_ids else '✅' if pid in solved_ids else '◻️'} "
+                                     f"{pid} · {by_id[pid].title} ({by_id[pid].difficulty})"))
+        problem: Problem = by_id[problem_id]
         variant_id = None
     else:
         st.caption("Problems you didn't solve cleanly (first submit, no hints, no reveal, "
@@ -161,10 +184,11 @@ with st.sidebar:
             later = [f"{i.problem_id} on {i.due:%b %-d}" for i in queue]
             st.info("Nothing due right now." + (f" Coming up: {', '.join(later)}." if later else ""))
             st.stop()
-        item: DrillItem = st.selectbox(
-            "Due now", due, key="drill_item",
-            format_func=lambda i: (f"🔁 {i.problem_id} · {by_id[i.problem_id].title} · "
-                                   f"{'new variant' if i.kind == 'variant' else 'retry'}"))
+        due_by_version = {i.version_id: i for i in due}
+        item: DrillItem = due_by_version[sticky(
+            st.selectbox, "Due now", list(due_by_version), "drill_item",
+            format_func=lambda v: (f"🔁 {due_by_version[v].problem_id} · {by_id[due_by_version[v].problem_id].title} · "
+                                   f"{'new variant' if due_by_version[v].kind == 'variant' else 'retry'}"))]
         st.caption(f"Last time: {', '.join(item.reasons)} · missed {item.misses}×")
         problem, variant_id = by_id[item.problem_id], item.variant_id
 
@@ -175,14 +199,29 @@ with st.sidebar:
         st.caption(f"{len(mine)} attempt(s) · {len(solved)} solved"
                    + (f" · best {clock(best)}" if best is not None else ""))
 
+    st.divider()
+    have_creds = ai_hints.credentials_present()
+    ai_on = st.toggle("AI hints", value=have_creds, key="ai_hints", disabled=not have_creds,
+                      help="Claude writes the nudge and concept hints from your approach and code. "
+                           "It never sees the answer or grades you. The skeleton hint stays hand-written.")
+    if not have_creds:
+        st.caption("Off: no Anthropic credentials. Set ANTHROPIC_API_KEY or run `ant auth login`, "
+                   "then restart the app. Hand-written hints are used meanwhile.")
+
 variant = next((v for v in problem.variants if v.id == variant_id), None)
 prompt = variant.prompt if variant else problem.prompt
 reference = variant.reference if variant else problem.reference
 tables = variant.tables if variant else problem.tables
+is_python = problem.track == "python"
+function = (variant.function if variant else problem.function) if is_python else None
+starter = (variant.starter if variant else problem.starter) if is_python else None
+solution = (variant.solution if variant else problem.solution) if is_python else None
+tests = list(variant.tests if variant else problem.tests) if is_python else []
 version_id = variant_id or problem.id
 
 st.title(f"Variant: {problem.topic.split('/')[-1].replace('-', ' ')}" if variant else problem.title)
-st.caption(f"{version_id} · {problem.topic} · {problem.difficulty} · tables: {', '.join(tables)}")
+st.caption(f"{version_id} · {problem.topic} · {problem.difficulty} · "
+           + (f"function: {function}" if is_python else f"tables: {', '.join(tables)}"))
 
 attempt_id = s.open_attempts.get(version_id)
 if attempt_id is None:
@@ -221,22 +260,31 @@ with right:
 with left:
     st.markdown(prompt)
 
-with st.expander("Schema", expanded=True):
-    for table in tables:
-        st.markdown(f"**{table}**")
-        st.dataframe(pd.DataFrame(datagen.TABLES[table], columns=["column", "type", "meaning"]),
-                     hide_index=True, width="stretch")
-        sample = run_query(f"SELECT * FROM {table} LIMIT 5", paths.PRACTICE_DB)
-        if sample.ok:
-            st.caption("First 5 rows")
-            st.dataframe(frame(sample.columns, sample.rows), hide_index=True, width="stretch")
+if is_python:
+    with st.expander("Examples", expanded=True):
+        for case in example_cases(tests):
+            st.code(f"{function}({', '.join(show(a) for a in case['args'])})\n# -> {show(case['expected'])}",
+                    language="python")
+        st.caption("Submit also runs hidden tests, including edge cases.")
+else:
+    with st.expander("Schema", expanded=True):
+        for table in tables:
+            st.markdown(f"**{table}**")
+            st.dataframe(pd.DataFrame(datagen.TABLES[table], columns=["column", "type", "meaning"]),
+                         hide_index=True, width="stretch")
+            sample = run_query(f"SELECT * FROM {table} LIMIT 5", paths.PRACTICE_DB)
+            if sample.ok:
+                st.caption("First 5 rows")
+                st.dataframe(frame(sample.columns, sample.rows), hide_index=True, width="stretch")
 
 
 # --- 1. explain your approach -------------------------------------------------------------
 st.subheader("1 · Explain your approach")
 if attempt.explained_at is None:
     text = st.text_area(
-        "Say it the way you would out loud: which tables, how they join, what you filter and group on.",
+        ("Say it the way you would out loud: the steps, the data structures, the edge cases."
+         if is_python else
+         "Say it the way you would out loud: which tables, how they join, what you filter and group on."),
         key=f"explain_{attempt_id}", height=100)
     if st.button("Lock in my approach", key="lock"):
         try:
@@ -250,10 +298,14 @@ else:
 
 
 # --- 2. write and submit ------------------------------------------------------------------
-st.subheader("2 · Write your query")
+st.subheader("2 · Write your code" if is_python else "2 · Write your query")
 locked = attempt.explained_at is None
-sql = st.text_area("SQL", key=f"sql_{attempt_id}", height=220, disabled=locked,
-                   placeholder="SELECT ...", label_visibility="collapsed")
+if is_python:
+    code = st.text_area("Python", value=starter or f"def {function}():\n    ...\n", key=f"code_{attempt_id}",
+                        height=260, disabled=locked, label_visibility="collapsed")
+else:
+    code = st.text_area("SQL", key=f"sql_{attempt_id}", height=220, disabled=locked,
+                        placeholder="SELECT ...", label_visibility="collapsed")
 
 b1, b2, b3, b4, b5 = st.columns(5)
 run_clicked = b1.button("Run", key="run", disabled=locked, width="stretch")
@@ -270,15 +322,23 @@ new_clicked = b5.button("New attempt", key="new", width="stretch")
 try:
     if run_clicked:
         out.clear()
-        out["run"] = run_query(sql, paths.PRACTICE_DB)
+        out["run"] = run_examples(problem, code, variant_id) if is_python else run_query(code, paths.PRACTICE_DB)
     if submit_clicked:
-        grade = grade_problem(problem, sql, variant_id, db_path=paths.PRACTICE_DB)
-        log.submit(attempt_id, sql, grade)
+        grade = (grade_python(problem, code, variant_id) if is_python
+                 else grade_problem(problem, code, variant_id, db_path=paths.PRACTICE_DB))
+        log.submit(attempt_id, code, grade)
         out.clear()
         out["grade"] = grade
         st.rerun()
     if hint_clicked:
-        log.hint(attempt_id)
+        level = log.hint(attempt_id)
+        with st.spinner("Writing a hint..." if ai_on and level in ai_hints.AI_LEVELS else "Loading hint..."):
+            hint = ai_hints.get_hint(
+                problem, level, use_ai=ai_on, secret=solution if is_python else reference,
+                prompt=prompt, tables=tables, function=function,
+                explanation=attempt.explain_text or "", code=code,
+                last_result=out["grade"].summary if "grade" in out else None)
+        s.hint_texts.setdefault(attempt_id, []).append(hint)
         st.rerun()
     if reveal_clicked:
         log.reveal(attempt_id)
@@ -291,10 +351,30 @@ except RuleError as exc:
 
 
 # --- output ------------------------------------------------------------------------------
+shown_hints = s.hint_texts.get(attempt_id, [])
 for i in range(attempt.hints_used):
-    st.markdown(f"**Hint {i + 1} · {HINT_LEVELS[i]}:** {problem.hints[i]}")
+    h = shown_hints[i] if i < len(shown_hints) else ai_hints.Hint(problem.hints[i], "hand-written")
+    st.markdown(f"**Hint {i + 1} · {HINT_LEVELS[i]}{' · AI' if h.source == 'ai' else ''}:** {h.text}")
+    if h.note:
+        st.caption(f"AI hint not used: {h.note}. Showing the hand-written one.")
 
-if "run" in out:
+def case_table(cases, only_failures: bool):
+    rows = [{"test": c.index, "result": "✅" if c.passed else "❌",
+             "call": f"{function}({', '.join(show(a) for a in c.args)})",
+             "expected": show(c.expected), "got": c.error or show(c.got), "note": c.note or ""}
+            for c in cases if not (only_failures and c.passed)]
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
+if "run" in out and is_python:
+    r = out["run"]
+    (st.info if r.correct else st.warning)(f"Examples: {r.summary} Not graded.")
+    case_table(r.cases, only_failures=False)
+    if r.stdout:
+        st.caption("Printed output")
+        st.code(r.stdout)
+elif "run" in out:
     r = out["run"]
     if not r.ok:
         st.error(r.error)
@@ -303,7 +383,11 @@ if "run" in out:
         st.caption(f"{len(r.rows):,} row(s){' (cut off at the row cap)' if r.truncated else ''} · "
                    f"{r.elapsed_ms:g} ms · not graded")
 
-if "grade" in out:
+if "grade" in out and is_python:
+    g = out["grade"]
+    (st.success if g.correct else st.error)(g.summary)
+    case_table(g.cases, only_failures=True)
+elif "grade" in out:
     g = out["grade"]
     (st.success if g.correct else st.error)(g.summary)
     for note in g.notes:
@@ -322,4 +406,4 @@ if attempt.solved:
 
 if attempt.revealed:
     with st.expander("Reference answer", expanded=True):
-        st.code(reference, language="sql")
+        st.code(solution if is_python else reference, language="python" if is_python else "sql")

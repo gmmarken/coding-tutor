@@ -42,6 +42,10 @@ class GradeResult:
     extra_count: int = 0
     notes: tuple[str, ...] = field(default_factory=tuple)
 
+    @property
+    def elapsed_ms(self) -> float:
+        return self.user.elapsed_ms
+
 
 def normalize(value):
     """Make equal-looking values compare equal: 5 == 5.0, Decimal('1.50') == 1.5."""

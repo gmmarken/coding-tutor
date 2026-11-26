@@ -1,0 +1,57 @@
+id: py-011
+track: python
+topic: pandas/dedup
+difficulty: medium
+title: Drop re-ingested events
+prompt: |
+  `events` has columns event_id, user, type and ts. The pipeline sometimes
+  loads an event twice under a new event_id. Write `dedupe_events(events)` that
+  keeps one row per (user, type, ts), the one with the lowest event_id, and
+  returns the rows sorted by event_id with the same columns.
+function: dedupe_events
+starter: |
+  import pandas as pd
+
+  def dedupe_events(events):
+      ...
+solution: |
+  import pandas as pd
+
+  def dedupe_events(events):
+      out = events.sort_values("event_id").drop_duplicates(subset=["user", "type", "ts"], keep="first")
+      return out.reset_index(drop=True)
+tests:
+  - args: [{df: [{event_id: 5, user: a, type: login, ts: "2026-06-01 09:00:00"}, {event_id: 2, user: a, type: login, ts: "2026-06-01 09:00:00"}, {event_id: 3, user: b, type: query, ts: "2026-06-01 09:00:00"}]}]
+    expected: {df: [{event_id: 2, user: a, type: login, ts: "2026-06-01 09:00:00"}, {event_id: 3, user: b, type: query, ts: "2026-06-01 09:00:00"}]}
+  - args: [{df: [{event_id: 1, user: a, type: login, ts: "2026-06-01 09:00:00"}, {event_id: 4, user: a, type: login, ts: "2026-06-01 09:00:01"}]}]
+    expected: {df: [{event_id: 1, user: a, type: login, ts: "2026-06-01 09:00:00"}, {event_id: 4, user: a, type: login, ts: "2026-06-01 09:00:01"}]}
+hints:
+  - Which row survives depends on order, so put the rows in the order you want first.
+  - "Sort by event_id, then drop_duplicates(subset=[...], keep='first'). reset_index(drop=True) clears the leftover index."
+  - |
+    def dedupe_events(events):
+        out = events.sort_values(___).drop_duplicates(subset=[___], keep="first")
+        return out.reset_index(drop=True)
+variants:
+  - id: py-011-v1
+    prompt: |
+      `tickets` has columns customer_id, ticket_id and opened_at. Write
+      `latest_ticket(tickets)` returning one row per customer, their most
+      recent ticket by opened_at (higher ticket_id wins a tie), with the same
+      columns, sorted by customer_id.
+    function: latest_ticket
+    starter: |
+      import pandas as pd
+
+      def latest_ticket(tickets):
+          ...
+    solution: |
+      import pandas as pd
+
+      def latest_ticket(tickets):
+          ordered = tickets.sort_values(["opened_at", "ticket_id"])
+          return ordered.drop_duplicates(subset=["customer_id"], keep="last").sort_values("customer_id").reset_index(drop=True)
+    tests:
+      - args: [{df: [{customer_id: 1, ticket_id: 10, opened_at: "2026-01-01"}, {customer_id: 1, ticket_id: 11, opened_at: "2026-02-01"}, {customer_id: 2, ticket_id: 12, opened_at: "2026-01-05"}, {customer_id: 2, ticket_id: 13, opened_at: "2026-01-05"}]}]
+        expected: {df: [{customer_id: 1, ticket_id: 11, opened_at: "2026-02-01"}, {customer_id: 2, ticket_id: 13, opened_at: "2026-01-05"}]}
+tags: [pandas, dedup, drop-duplicates, sort]

@@ -15,6 +15,8 @@ the README's **Plan of attack**.
 - Reference answers are written by a human or verified by one.
 - A variant that uses different tables from its problem must list them (`tables:`). A test checks every reference uses exactly its declared tables.
 - Every new problem needs a naive wrong answer that the grader catches (the trap it teaches), checked before it's added. The topic plan is `docs/sql-problem-plan.md`. Don't add AI-generated problems or variants without a verified reference.
+- Python problems: the `solution` must pass every test, and a buggy `starter` must fail at least one (tests/test_pyrunner.py checks both).
+- AI hints: the model never receives the reference answer or solution, never grades, and never writes the skeleton hint. Keep the leak check deterministic. Tests must never call the real API: use a fake client or patch `ai_hints.credentials_present`.
 - Run `.venv/bin/python -m pytest` and `.venv/bin/python -m tutor.problems` before committing.
 - Tests and demos must never write to the real `data/`. Point them at temp files (patch `tutor.paths`, or set `CODING_TUTOR_DATA_DIR`). `data/attempts.duckdb` is the user's real practice history.
 
