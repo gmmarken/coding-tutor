@@ -1,0 +1,35 @@
+id: concept-006
+track: concept
+topic: concepts/fine-tune-vs-retrieval
+difficulty: medium
+title: Fine-tune, fix retrieval, or fix the prompt?
+prompt: |
+  "The assistant's answers aren't good enough. The customer's VP asks: should
+  we fine-tune a model? How do you decide?"
+rubric:
+  - "Diagnose first: look at failing examples and classify why they fail before choosing a fix"
+  - "Missing or wrong knowledge (it didn't have the right facts): fix retrieval or the data, not the model"
+  - "Behaviour, format or tone problems: fix the prompt, the examples or the instructions first, since that's cheapest and fastest"
+  - "Fine-tuning fits a consistent style, format or narrow task with plenty of good examples, once prompting has plateaued"
+  - "Trade-offs: fine-tuning costs data, time and retraining as things change, and it doesn't add up-to-date facts. Measure each option against the same eval set"
+answer: |
+  I'd answer with a question: why are the answers bad? So first I'd pull 30 to 50 failing
+  examples and sort them. If the assistant didn't have the right facts, because the document
+  wasn't retrieved or was out of date, that's a retrieval or data problem, and fine-tuning won't
+  fix it. Fine-tuning doesn't reliably teach new or changing facts. If it had the facts but
+  ignored instructions, used the wrong format or tone, or reasoned badly, I'd fix the prompt
+  first: clearer instructions, a few worked examples, a better model. That's the cheapest and
+  fastest lever. Fine-tuning earns its place when you need a very consistent style or a narrow,
+  repetitive task, you have hundreds of good examples, and prompting has stopped improving
+  things. It costs data preparation, time, and retraining as things change. Whatever we try, we
+  measure all of it against the same eval set, so the decision is data, not opinion.
+hints:
+  - What would you need to know about the bad answers before you could choose a fix?
+  - "Sort failures into 'didn't know the facts' (retrieval or data), 'knew them but did the wrong thing' (prompt, examples, instructions), and only then ask where fine-tuning fits."
+  - "Outline: 1) inspect and classify failures 2) knowledge gaps, fix retrieval/data 3) behaviour/format, fix prompt first 4) fine-tune for consistent style/narrow task with many examples 5) costs, compare on one eval set"
+variants:
+  - id: concept-006-v1
+    prompt: |
+      "A customer's engineer says 'we'll just fine-tune it on our docs so it
+      knows our product.' How do you respond?"
+tags: [fine-tuning, retrieval, prompting, llm]

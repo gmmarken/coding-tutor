@@ -10,7 +10,8 @@ its own grader, so a new track (behavioral, case) needs no schema change:
               starter: optional code shown in the editor (a buggy version for bug-fix
               problems); order_matters (default true) for list and DataFrame results.
               An arg or expected value of {df: [records]} is a pandas DataFrame.
-  concept  -> rubric: [points a good spoken answer covers]
+  concept  -> rubric: [3+ points a good spoken answer covers]; answer: an example answer
+              (shown on reveal). Spoken, then self-scored against the rubric.
   behavioral, case -> rubric (reserved for v2)
 """
 from __future__ import annotations
@@ -46,6 +47,7 @@ class Variant:
     function: str | None = None   # python: defaults to the problem's
     starter: str | None = None    # python: code shown in the editor
     solution: str | None = None   # python: a working answer (for reveal and test checks)
+    answer: str | None = None     # concept: an example answer for this wording
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,7 @@ class Problem:
     starter: str | None = None
     solution: str | None = None
     rubric: tuple[str, ...] = ()
+    answer: str | None = None
     variants: tuple[Variant, ...] = field(default_factory=tuple)
 
 
@@ -133,9 +136,11 @@ def parse_problem(raw: Any, path: Path) -> Problem:
                       tests=_check_tests(raw.get("tests"), path, "tests"))
     else:
         rubric = raw.get("rubric")
-        _require(isinstance(rubric, list) and rubric and all(isinstance(r, str) for r in rubric),
-                 path, f"{track} problems need a non-empty 'rubric' list of strings")
-        fields.update(rubric=tuple(rubric))
+        _require(isinstance(rubric, list) and len(rubric) >= 3
+                 and all(isinstance(r, str) and r.strip() for r in rubric),
+                 path, f"{track} problems need a 'rubric' list of at least 3 points")
+        fields.update(rubric=tuple(r.strip() for r in rubric),
+                      answer=_text(raw, "answer", path) if track == "concept" else raw.get("answer"))
 
     variants = []
     for i, v in enumerate(raw.get("variants") or []):
@@ -161,7 +166,11 @@ def parse_problem(raw: Any, path: Path) -> Problem:
                                     function=v.get("function") or fields["function"],
                                     starter=v_starter, solution=_text(v, "solution", path)))
         else:
-            variants.append(Variant(vid, _text(v, "prompt", path)))
+            v_answer = v.get("answer")
+            _require(v_answer is None or (isinstance(v_answer, str) and v_answer.strip()), path,
+                     f"{where}.answer must be non-empty text if given")
+            variants.append(Variant(vid, _text(v, "prompt", path),
+                                    answer=v_answer.strip() if v_answer else None))
 
     tags = raw.get("tags") or []
     _require(isinstance(tags, list), path, "tags must be a list")

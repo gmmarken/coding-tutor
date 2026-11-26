@@ -76,9 +76,14 @@ def test_other_tracks_need_their_own_answer_format():
     with pytest.raises(ProblemError, match="tests"):
         parse_problem({**base, "id": "py-900", "track": "python", "function": "f", "solution": "def f(): pass"},
                       Path("problems/python/py-900.yaml"))
-    concept = parse_problem({**base, "id": "concept-900", "track": "concept", "rubric": ["point"]},
-                            Path("problems/concept/concept-900.yaml"))
-    assert concept.rubric == ("point",)
+    cpath = Path("problems/concept/concept-900.yaml")
+    concept = parse_problem({**base, "id": "concept-900", "track": "concept",
+                             "rubric": ["a", "b", "c"], "answer": "An example."}, cpath)
+    assert concept.rubric == ("a", "b", "c") and concept.answer == "An example."
+    with pytest.raises(ProblemError, match="at least 3 points"):
+        parse_problem({**base, "id": "concept-900", "track": "concept", "rubric": ["a"], "answer": "x"}, cpath)
+    with pytest.raises(ProblemError, match="'answer'"):
+        parse_problem({**base, "id": "concept-900", "track": "concept", "rubric": ["a", "b", "c"]}, cpath)
 
 
 def test_duplicate_ids_across_tracks_are_rejected(tmp_path):
@@ -88,7 +93,7 @@ def test_duplicate_ids_across_tracks_are_rejected(tmp_path):
     assert len(load_problems(tmp_path)) == 1
 
     same_id = {k: v for k, v in VALID_SQL.items() if k not in ("tables", "reference")}
-    same_id.update(track="concept", rubric=["point"])
+    same_id.update(track="concept", rubric=["a", "b", "c"], answer="An example.")
     (tmp_path / "concept" / "sql-900.yaml").write_text(yaml.safe_dump(same_id))
     with pytest.raises(ProblemError, match="already used"):
         load_problems(tmp_path)

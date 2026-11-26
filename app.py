@@ -15,13 +15,14 @@ import streamlit as st
 
 from tutor import ai_hints, datagen, paths, progress
 from tutor.attempts import MIN_EXPLAIN_WORDS, AttemptLog, RuleError
+from tutor.concepts import grade_concept, needed, record
 from tutor.drill import TARGET_SECONDS, DrillItem, build_queue, due_now
 from tutor.grader import grade_problem
 from tutor.problems import HINT_LEVELS, Problem, ProblemError, load_problems
 from tutor.pyrunner import example_cases, grade_python, run_examples, show
 from tutor.sandbox import run_query
 
-TRACKS = {"sql": "SQL", "python": "Python"}
+TRACKS = {"sql": "SQL", "python": "Python", "concept": "Concepts"}
 
 st.set_page_config(page_title="Coding tutor", page_icon="🧮", layout="wide")
 st.markdown("""<style>
@@ -217,11 +218,15 @@ function = (variant.function if variant else problem.function) if is_python else
 starter = (variant.starter if variant else problem.starter) if is_python else None
 solution = (variant.solution if variant else problem.solution) if is_python else None
 tests = list(variant.tests if variant else problem.tests) if is_python else []
+is_concept = problem.track == "concept"
+answer = ((variant.answer if variant else None) or problem.answer) if is_concept else None
 version_id = variant_id or problem.id
 
 st.title(f"Variant: {problem.topic.split('/')[-1].replace('-', ' ')}" if variant else problem.title)
 st.caption(f"{version_id} · {problem.topic} · {problem.difficulty} · "
-           + (f"function: {function}" if is_python else f"tables: {', '.join(tables)}"))
+           + (f"function: {function}" if is_python
+              else f"spoken · pass = {needed(problem)} of {len(problem.rubric)} rubric points" if is_concept
+              else f"tables: {', '.join(tables)}"))
 
 attempt_id = s.open_attempts.get(version_id)
 if attempt_id is None:
@@ -260,7 +265,10 @@ with right:
 with left:
     st.markdown(prompt)
 
-if is_python:
+if is_concept:
+    st.info("Answer out loud, as you would to the interviewer, in about two minutes. "
+            "The rubric appears only after you've spoken, so it can't steer your answer.")
+elif is_python:
     with st.expander("Examples", expanded=True):
         for case in example_cases(tests):
             st.code(f"{function}({', '.join(show(a) for a in case['args'])})\n# -> {show(case['expected'])}",
@@ -279,10 +287,11 @@ else:
 
 
 # --- 1. explain your approach -------------------------------------------------------------
-st.subheader("1 · Explain your approach")
+st.subheader("1 · Outline your answer" if is_concept else "1 · Explain your approach")
 if attempt.explained_at is None:
     text = st.text_area(
-        ("Say it the way you would out loud: the steps, the data structures, the edge cases."
+        ("Jot down the points you plan to make, in the order you'll make them." if is_concept else
+         "Say it the way you would out loud: the steps, the data structures, the edge cases."
          if is_python else
          "Say it the way you would out loud: which tables, how they join, what you filter and group on."),
         key=f"explain_{attempt_id}", height=100)
@@ -292,15 +301,27 @@ if attempt.explained_at is None:
             st.rerun()
         except RuleError as exc:
             st.warning(str(exc))
-    st.caption(f"The editor unlocks once you've written at least {MIN_EXPLAIN_WORDS} words.")
+    st.caption(f"The {'next step' if is_concept else 'editor'} unlocks once you've written at least "
+               f"{MIN_EXPLAIN_WORDS} words.")
 else:
     st.info(attempt.explain_text)
 
 
 # --- 2. write and submit ------------------------------------------------------------------
-st.subheader("2 · Write your code" if is_python else "2 · Write your query")
+st.subheader("2 · Say it out loud, then score yourself" if is_concept
+             else "2 · Write your code" if is_python else "2 · Write your query")
 locked = attempt.explained_at is None
-if is_python:
+spoken = bool(out.get("spoken")) or attempt.submissions > 0
+if is_concept:
+    code = ""
+    if not spoken:
+        st.write("Answer out loud now, without reading the outline word for word. Then press "
+                 "**I've said it** to see the rubric.")
+    else:
+        st.write("Tick only the points you actually made out loud.")
+        for i, point in enumerate(problem.rubric):
+            st.checkbox(point, key=f"rub_{attempt_id}_{i}")
+elif is_python:
     code = st.text_area("Python", value=starter or f"def {function}():\n    ...\n", key=f"code_{attempt_id}",
                         height=260, disabled=locked, label_visibility="collapsed")
 else:
@@ -308,9 +329,14 @@ else:
                         placeholder="SELECT ...", label_visibility="collapsed")
 
 b1, b2, b3, b4, b5 = st.columns(5)
-run_clicked = b1.button("Run", key="run", disabled=locked, width="stretch")
-submit_clicked = b2.button("Submit", key="submit", type="primary", disabled=locked,
-                           width="stretch")
+if is_concept:
+    run_clicked = False
+    spoken_clicked = b1.button("I've said it", key="spoken", disabled=locked or spoken, width="stretch")
+else:
+    spoken_clicked = False
+    run_clicked = b1.button("Run", key="run", disabled=locked, width="stretch")
+submit_clicked = b2.button("Submit", key="submit", type="primary",
+                           disabled=locked or (is_concept and not spoken), width="stretch")
 hint_clicked = b3.button(f"Hint ({attempt.hints_used}/{len(HINT_LEVELS)})", key="hint",
                          disabled=locked or attempt.hints_used >= len(HINT_LEVELS),
                          width="stretch")
@@ -323,18 +349,27 @@ try:
     if run_clicked:
         out.clear()
         out["run"] = run_examples(problem, code, variant_id) if is_python else run_query(code, paths.PRACTICE_DB)
+    if spoken_clicked:
+        out["spoken"] = True
+        st.rerun()
     if submit_clicked:
-        grade = (grade_python(problem, code, variant_id) if is_python
-                 else grade_problem(problem, code, variant_id, db_path=paths.PRACTICE_DB))
+        if is_concept:
+            ticked = [i for i in range(len(problem.rubric)) if s.get(f"rub_{attempt_id}_{i}")]
+            grade = grade_concept(problem, ticked)
+            code = record(attempt.explain_text or "", problem, grade)
+        else:
+            grade = (grade_python(problem, code, variant_id) if is_python
+                     else grade_problem(problem, code, variant_id, db_path=paths.PRACTICE_DB))
         log.submit(attempt_id, code, grade)
         out.clear()
         out["grade"] = grade
+        out["spoken"] = spoken
         st.rerun()
     if hint_clicked:
         level = log.hint(attempt_id)
         with st.spinner("Writing a hint..." if ai_on and level in ai_hints.AI_LEVELS else "Loading hint..."):
             hint = ai_hints.get_hint(
-                problem, level, use_ai=ai_on, secret=solution if is_python else reference,
+                problem, level, use_ai=ai_on and not is_concept, secret=solution if is_python else reference,
                 prompt=prompt, tables=tables, function=function,
                 explanation=attempt.explain_text or "", code=code,
                 last_result=out["grade"].summary if "grade" in out else None)
@@ -383,7 +418,12 @@ elif "run" in out:
         st.caption(f"{len(r.rows):,} row(s){' (cut off at the row cap)' if r.truncated else ''} · "
                    f"{r.elapsed_ms:g} ms · not graded")
 
-if "grade" in out and is_python:
+if "grade" in out and is_concept:
+    g = out["grade"]
+    (st.success if g.correct else st.error)(g.summary)
+    if g.missing:
+        st.markdown("**Not covered:**\n" + "\n".join(f"- {p}" for p in g.missing))
+elif "grade" in out and is_python:
     g = out["grade"]
     (st.success if g.correct else st.error)(g.summary)
     case_table(g.cases, only_failures=True)
@@ -405,5 +445,9 @@ if attempt.solved:
                f"{attempt.hints_used} hint(s){' · answer revealed' if attempt.revealed else ''}")
 
 if attempt.revealed:
-    with st.expander("Reference answer", expanded=True):
-        st.code(solution if is_python else reference, language="python" if is_python else "sql")
+    with st.expander("Example answer" if is_concept else "Reference answer", expanded=True):
+        if is_concept:
+            st.markdown(answer)
+            st.caption("One good answer. Yours doesn't need the same words, just the same points.")
+        else:
+            st.code(solution if is_python else reference, language="python" if is_python else "sql")

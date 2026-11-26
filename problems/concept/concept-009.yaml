@@ -1,0 +1,36 @@
+id: concept-009
+track: concept
+topic: concepts/latency-cost
+difficulty: medium
+title: The AI workflow is slow and expensive
+prompt: |
+  "The customer's document-processing workflow calls an LLM several times per
+  document, and it's too slow and costs too much. How would you debug and
+  improve it?"
+rubric:
+  - "Measure first: time and tokens per step, to find where the latency and cost actually go"
+  - "Cut tokens: shorter prompts, send only the context needed, cache the repeated parts of prompts"
+  - "Right-size the model and the effort for each step: a smaller or cheaper setting for simple steps, the strongest only where quality needs it"
+  - "Change the shape: run independent calls in parallel, combine or remove steps, batch work that isn't urgent"
+  - "Protect quality: check every change against an eval set so cheaper doesn't mean worse"
+answer: |
+  I wouldn't guess. First I'd instrument the workflow: time, input tokens and output tokens for
+  every call, per document, to see which steps dominate. Usually a couple of steps account for
+  most of it. Then the levers. Cut tokens: trim the prompts, send only the relevant sections
+  instead of the whole document, and cache the large repeated parts, like instructions and
+  reference material. Right-size each step: simple classification or extraction can run on a
+  smaller model or lower effort, and the strongest setting goes only where quality needs it.
+  Change the shape: independent calls can run in parallel, some steps can merge or disappear, and
+  anything not time-sensitive can go to a cheaper batch process. Streaming helps perceived speed
+  if a person is waiting. Every change gets checked against the same eval set, because a
+  workflow that's cheaper but wrong isn't an improvement.
+hints:
+  - Before changing anything, how would you know which step is the problem?
+  - "Measure per step, then think about three levers: fewer tokens (prompt size, context, caching), the right model and effort per step, and a better workflow shape (parallel, merged, batched). Guard quality with evals."
+  - "Outline: 1) instrument time + tokens per step 2) trim prompts, relevant context only, caching 3) right-size model/effort per step 4) parallelize, merge, batch, stream 5) eval set guards quality"
+variants:
+  - id: concept-009-v1
+    prompt: |
+      "Finance says the AI bill tripled this month with no change in users.
+      What would you look at first?"
+tags: [latency, cost, llm, optimization]

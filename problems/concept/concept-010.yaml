@@ -1,0 +1,34 @@
+id: concept-010
+track: concept
+topic: concepts/joins-explained
+difficulty: easy
+title: Inner vs outer joins, out loud
+prompt: |
+  "Explain the difference between an inner join and a left (outer) join to a
+  non-technical client whose dashboard is 'missing customers'."
+rubric:
+  - "A join matches rows from two tables on a shared key, such as customer id"
+  - "Inner join keeps only the matches: customers with no record on the other side disappear"
+  - "Left join keeps every row from the first table, with blanks (NULLs) where there's no match"
+  - "Ties it to their problem: an inner join to an activity table drops customers who have no activity"
+  - "Uses a concrete example or analogy and checks they've understood, instead of reciting definitions"
+answer: |
+  Think of two lists: all your customers, and all the support tickets, each ticket tagged with a
+  customer number. A join lines the two lists up on that number. An inner join only keeps
+  customers who appear on both lists, so a customer who has never opened a ticket simply isn't in
+  the result. A left join keeps everyone on the first list, your full customer list, and fills
+  in the ticket details where they exist and leaves blanks where they don't. Your dashboard is
+  almost certainly using an inner join to the activity data, so quiet customers, often the ones
+  you most want to see, drop out. Switching to a left join brings them back, with zero activity
+  shown. Does that match the customers you've noticed are missing?
+hints:
+  - What everyday picture would make 'matching two lists' obvious to someone who's never written SQL?
+  - "Use one concrete pair of lists (customers and tickets). Show what each join keeps, then connect the inner join's dropped rows to their missing customers."
+  - "Outline: 1) join = line up two lists on a shared key 2) inner keeps only matches 3) left keeps all of list one, blanks where missing 4) their dashboard drops quiet customers 5) concrete example, check understanding"
+variants:
+  - id: concept-010-v1
+    prompt: |
+      "Now explain it to a junior analyst instead: when do you choose inner,
+      left, or a full outer join, and what's the classic mistake with a WHERE
+      clause after a left join?"
+tags: [joins, communication, sql, client]

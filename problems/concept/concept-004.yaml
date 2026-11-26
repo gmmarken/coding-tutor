@@ -1,0 +1,35 @@
+id: concept-004
+track: concept
+topic: concepts/rag
+difficulty: easy
+title: What is RAG?
+prompt: |
+  "The customer wants an assistant that answers questions from their internal
+  policy documents. Someone mentioned RAG. What is it, and why use it here?"
+rubric:
+  - "Defines it: retrieve the relevant passages first, then have the model answer using them"
+  - "Why: the model doesn't know their private, changing documents; retrieval grounds answers and allows citations"
+  - "How retrieval works: split documents into chunks, index them (embeddings and/or keyword search), fetch the top matches per question"
+  - "Quality depends on retrieval: chunking, search quality, and having the right document at all"
+  - "Guardrails: answer only from the sources, say 'I don't know' when nothing relevant is found, respect document permissions"
+answer: |
+  RAG, retrieval-augmented generation, means that before the model answers, we search the
+  customer's documents for the passages most relevant to the question and put them in the prompt.
+  The model then answers from those passages. That matters here because the model has never seen
+  their internal policies, and those policies change. Retrieval grounds the answer in the current
+  text and lets us cite the exact section. Under the hood, we split the documents into chunks,
+  index them with embeddings, keyword search or both, and fetch the top matches for each
+  question. Most quality problems are retrieval problems: bad chunking, the wrong passage ranked
+  first, or the answer not being in the corpus at all. So I'd instruct the model to answer only
+  from the sources, to say it doesn't know when nothing relevant comes back, and I'd make
+  retrieval respect who's allowed to see which document.
+hints:
+  - Break the acronym into its two halves. What happens in each, and in what order?
+  - "Explain why the model alone isn't enough (private, changing documents), then how the retrieval half works, and where it usually goes wrong."
+  - "Outline: 1) retrieve, then generate 2) private, changing docs, grounding, citations 3) chunk, index, top-k search 4) failures are usually retrieval 5) answer only from sources, 'I don't know', permissions"
+variants:
+  - id: concept-004-v1
+    prompt: |
+      "Users say the policy assistant sometimes gives confident but wrong
+      answers. Using what you know about RAG, how would you diagnose it?"
+tags: [rag, retrieval, llm, grounding]

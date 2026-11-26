@@ -1,7 +1,8 @@
 # coding-tutor
 
 A local practice app for live SQL, Python and spoken-concept interview rounds:
-30 SQL problems and 15 Python problems, each with a variant for repeat drill.
+30 SQL problems, 15 Python problems and 10 spoken concept prompts, each with a variant
+for repeat drill. All seven steps of the plan are built.
 **AI to learn, not AI to do:** the model can coach, but it never writes your answer
 and never decides whether you got it right. Grading is deterministic.
 
@@ -15,7 +16,7 @@ Each step builds on the one before it. With step 5 done, the SQL track is comple
 4. ✅ **SQL content, part 1:** topic mix set by what live technical screens test; first 15 problems; repeat-drill queue.
 5. ✅ **SQL content, part 2:** last 15 problems; progress dashboard; proof-log export.
 6. ✅ **Python track:** test-case runner and problems; Claude API hints with the hand-written ones as fallback.
-7. **Concept track:** spoken prompts scored against a rubric.
+7. ✅ **Concept track:** spoken prompts scored against a rubric.
 
 Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.
 
@@ -62,6 +63,13 @@ bug-fix problems. The editor starts with a stub (or the buggy code, for bug-fix 
 **Run** checks the examples shown with the prompt; **Submit** runs every test, including
 hidden edge cases. Your code runs in a separate, isolated Python process with a timeout and
 CPU and file-size limits, so an infinite loop can't freeze the app.
+
+**Concepts track**: interview-style questions to answer out loud (APIs, webhooks,
+integrations, RAG, evals, fine-tuning vs retrieval, guardrails, checking AI-written code,
+latency and cost, explaining joins to a client). Outline your points, say the answer, then
+press **I've said it** to see the rubric. It stays hidden until then so it can't steer you.
+Tick only what you actually said. 4 of 5 points is a pass, and **Reveal** shows an example
+answer. Scoring is yours: no model is involved, and AI hints are off for this track.
 
 **AI hints** (sidebar toggle): with Anthropic credentials (`ANTHROPIC_API_KEY`, or
 `ant auth login`), Claude writes the *nudge* and *concept* hints from your explanation, your
@@ -110,6 +118,7 @@ most. Reveal unlocks only after a submit.
 | `tutor/progress.py` | Progress stats and the proof-log export. |
 | `tutor/pyrunner.py`, `tutor/_pychild.py` | Runs and grades Python answers in an isolated child process. |
 | `tutor/ai_hints.py` | Claude-written hints, the leak check and the fallback. |
+| `tutor/concepts.py` | Rubric scoring for the spoken concept prompts. |
 | `tutor/drill.py` | The repeat-drill queue. |
 | `tutor/attempts.py` | The attempt log and the practice rules. |
 | `tutor/paths.py` | File locations. Set `CODING_TUTOR_DATA_DIR` to move `data/`. |

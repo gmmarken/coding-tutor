@@ -1,0 +1,35 @@
+id: concept-003
+track: concept
+topic: concepts/integration
+difficulty: medium
+title: Moving data between two companies
+prompt: |
+  "We need to sync the customer's CRM accounts into our platform every day.
+  How would you design that integration, and what could go wrong?"
+rubric:
+  - "Clarify the need first: which objects and fields, how fresh, which system is the source of truth"
+  - "Access and auth: a service account or OAuth with least privilege, and where secrets are stored"
+  - "Mapping: match IDs between systems, transform fields, and decide what happens to records that don't map"
+  - "Incremental and safe to rerun: use a 'changed since' cursor and upserts keyed on a stable external id"
+  - "Monitoring: row counts and reconciliation checks, alerts on failure, a way to replay a bad day"
+answer: |
+  I'd start by pinning down the job: which accounts and fields, how fresh it needs to be, and
+  which system wins when they disagree. Then access: a dedicated service account or OAuth app with
+  only the scopes we need, and the secret kept in a secrets manager, not a script. The core is the
+  mapping, matching their account ID to ours, transforming fields like region or tier, and
+  deciding what happens to records that don't fit. I'd make each run incremental, pulling records
+  changed since the last successful cursor, and idempotent, upserting on their stable ID so a
+  rerun can't create duplicates. Last is trust: compare row counts between source and target
+  after every run, alert on failures or big swings, and keep enough history to replay a bad day.
+  Typical failures are expired credentials, schema changes on their side, rate limits, and
+  duplicates from retries.
+hints:
+  - Before any pipes, what do you need to agree with the customer about?
+  - "Think in layers: agreement (scope, freshness, source of truth), access (auth), transformation (ID and field mapping), the run (incremental, idempotent), trust (monitoring and reconciliation)."
+  - "Outline: 1) scope + source of truth 2) least-privilege auth, secrets 3) ID/field mapping 4) incremental cursor + upsert on external id 5) counts, alerts, replay, and name the usual failures"
+variants:
+  - id: concept-003-v1
+    prompt: |
+      "The nightly sync ran 'successfully' but the customer says 200 accounts
+      are missing in our platform. How do you investigate?"
+tags: [integration, etl, idempotency, monitoring]

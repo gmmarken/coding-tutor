@@ -1,0 +1,35 @@
+id: concept-002
+track: concept
+topic: concepts/webhooks
+difficulty: easy
+title: Webhooks vs polling
+prompt: |
+  "The customer wants to know the moment a ticket closes in their help desk.
+  Should we poll their API or use a webhook? Explain the difference and what
+  you'd watch out for."
+rubric:
+  - "Polling: we ask on a schedule ('anything new?'), which is simple but slow or wasteful"
+  - "Webhook: they call our URL when the event happens, so it's near real time with less load"
+  - "Webhook needs a public endpoint we run, and we verify each call is genuine (signature or shared secret)"
+  - "Deliveries can repeat or arrive out of order, so handling must be idempotent (dedupe on an event id)"
+  - "Reliability: respond fast, queue the work, and backfill with polling or a replay if events are missed"
+answer: |
+  Polling means we ask their API on a schedule whether anything changed. It's easy to build, but
+  either slow (poll every hour) or wasteful (poll every few seconds). A webhook flips it: their
+  system calls a URL we host the moment the ticket closes, so it's near real time and cheap. The
+  catch is that we have to run that endpoint, and we must check each call is really from them,
+  usually by verifying a signature with a shared secret. Webhooks can also be delivered twice or
+  out of order, so we make processing idempotent by deduplicating on the event id. And because a
+  webhook can be missed if we're down, we acknowledge quickly, push the work onto a queue, and keep
+  a periodic poll or replay as a safety net. For this case I'd use the webhook plus a nightly
+  reconciliation poll.
+hints:
+  - Who starts the conversation in each approach, us or them?
+  - "Compare them on speed and load, then name what a webhook makes you responsible for: an endpoint, security, duplicates, and missed events."
+  - "Outline: 1) polling = we ask on a schedule 2) webhook = they push to our URL 3) verify the signature 4) idempotent, dedupe by event id 5) ack fast, queue, backfill"
+variants:
+  - id: concept-002-v1
+    prompt: |
+      "We're receiving webhooks from a billing system, and finance says a few
+      invoices are counted twice. What's likely going on and how do you fix it?"
+tags: [webhooks, polling, idempotency, integration]

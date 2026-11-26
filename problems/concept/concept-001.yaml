@@ -1,0 +1,33 @@
+id: concept-001
+track: concept
+topic: concepts/apis
+difficulty: easy
+title: What is a REST API?
+prompt: |
+  "Our customer's ops lead keeps hearing 'just use the API.' Explain what a REST
+  API is and what it takes to actually call one."
+rubric:
+  - "Defines it: a contract that lets one system ask another for data or actions over HTTP"
+  - "Endpoints and methods: URLs for resources, with GET to read and POST/PUT/PATCH/DELETE to change"
+  - "Auth: API keys or OAuth tokens that prove who's calling and limit what they can do"
+  - "Data comes back as JSON, with status codes (200 OK, 4xx your mistake, 5xx theirs)"
+  - "Practical limits: pagination for big results, rate limits, so retry with backoff"
+answer: |
+  An API is a contract that lets one system ask another for data or actions without a person
+  in the loop. A REST API does that over HTTP: each kind of thing (customers, invoices) lives at
+  a URL, an endpoint, and the method says what you want: GET reads, POST creates, PATCH or PUT
+  updates, DELETE removes. Every call carries credentials, usually an API key or an OAuth token,
+  which proves who you are and limits what you can touch. Responses come back as JSON with a
+  status code: 2xx worked, 4xx means the request was wrong, 5xx means their side failed. In
+  practice you also handle pagination, because big lists come back in pages, and rate limits,
+  so you retry politely with backoff instead of hammering the service.
+hints:
+  - Start with the plain-English version for a non-engineer, then get concrete about one call.
+  - "Walk through a single request: where it goes (an endpoint), what kind it is (the method), how it proves who's asking (auth), and what comes back (JSON and a status code). Then say what breaks at scale."
+  - "Outline: 1) contract between systems over HTTP 2) endpoints + methods 3) API key vs OAuth 4) JSON + status codes 5) pagination, rate limits, retries"
+variants:
+  - id: concept-001-v1
+    prompt: |
+      "An engineer on the customer side asks what you'd check first before
+      building against a vendor's API you've never used. Walk them through it."
+tags: [apis, rest, auth, http]

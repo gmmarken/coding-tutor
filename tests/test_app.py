@@ -167,7 +167,7 @@ def test_progress_view_empty_then_with_numbers(app):
     app.radio(key="mode").set_value("progress").run()
     assert not app.exception
     metrics = {m.label: m.value for m in app.metric}
-    assert metrics["Clean solves"] == "100%" and metrics["Problems tried"] == "1 / 45"
+    assert metrics["Clean solves"] == "100%" and metrics["Problems tried"] == "1 / 55"
     assert metrics["Streak"] == "1 day(s)"
     assert any("joins/anti-join" in str(df.value) for df in app.dataframe)
 
@@ -248,3 +248,44 @@ def test_selection_survives_starting_and_locking(app):
     assert app.title[0].value == "Each customer's latest ticket"
     assert app.selectbox(key="problem_sql").value == "sql-009"
     assert "🔁 sql-009" in app.selectbox(key="problem_sql").format_func("sql-009")
+
+
+def test_concept_prompt_full_loop(app):
+    app.radio(key="track").set_value("concept").run()
+    app.selectbox(key="problem_concept").set_value("concept-002").run()
+    assert app.title[0].value == "Webhooks vs polling"
+    started(app)
+    assert any("rubric appears only after" in i.value for i in app.info)
+    assert not app.checkbox  # rubric hidden before speaking
+    area(app, "explain_").input("Polling asks on a schedule, webhooks push to us; verify, dedupe, ack fast, backfill.")
+    app.button(key="lock").click().run()
+    assert app.button(key="submit").disabled and not app.checkbox
+
+    app.button(key="spoken").click().run()
+    boxes = app.checkbox
+    assert len(boxes) == 5 and not app.button(key="submit").disabled
+    for b in boxes[:3]:
+        b.check()
+    app.button(key="submit").click().run()
+    assert "Covered 3 of 5 points; a pass needs 4." in app.error[0].value
+    assert any("Not covered" in m.value for m in app.markdown)
+
+    app.checkbox[3].check()
+    app.button(key="submit").click().run()
+    assert any("Covered 4 of 5 points." in m.value for m in app.success)
+    app.button(key="reveal").click().run()
+    assert any("idempotent" in m.value for m in app.markdown)
+
+    a = AttemptLog(paths.ATTEMPTS_DB).history()[-1]
+    assert a.track == "concept" and a.solved and a.first_submit_correct is False
+
+
+def test_concept_hints_are_hand_written_even_with_ai_on(app, monkeypatch):
+    monkeypatch.setattr(ai_hints, "credentials_present", lambda: True)
+    monkeypatch.setattr(ai_hints, "generate", lambda *a, **k: pytest.fail("AI called for a concept hint"))
+    app.run()
+    app.toggle(key="ai_hints").set_value(True).run()
+    app.radio(key="track").set_value("concept").run()
+    explained(app)
+    app.button(key="hint").click().run()
+    assert any(m.value.startswith("**Hint 1 · nudge:**") for m in app.markdown)

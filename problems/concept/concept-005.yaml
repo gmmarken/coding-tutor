@@ -1,0 +1,35 @@
+id: concept-005
+track: concept
+topic: concepts/evals
+difficulty: medium
+title: How do you know it's working?
+prompt: |
+  "We've built an AI assistant for the customer's support team. How would you
+  know it's good enough to roll out to the next team?"
+rubric:
+  - "Define success with the customer: what a good answer is, and the metrics that matter (accuracy, resolution, escalations, time saved)"
+  - "Build an eval set: real questions with expected answers or grading criteria, including hard and edge cases"
+  - "Grade consistently: automatic checks where possible, human or rubric-based grading where judgment is needed, and check the graders agree"
+  - "Set a bar before looking at results, and rerun the evals on every prompt or model change to catch regressions"
+  - "Watch it live too: sample and review real conversations, track feedback and escalations, and feed failures back into the eval set"
+answer: |
+  First I'd agree with the customer on what good means: correct and grounded answers, plus the
+  business numbers they care about, like resolution rate, escalations and handle time. Then I'd
+  build an eval set from real tickets, a few hundred questions with expected answers or a grading
+  rubric, deliberately including the hard cases: ambiguous questions, policy edge cases, things
+  the assistant should refuse. Grading should be as automatic as possible, with exact checks
+  where answers are factual and rubric or human review where they need judgment, plus a check
+  that graders agree. We'd set the bar before seeing results, for example 90% correct with zero
+  unsafe answers, and rerun the suite on every prompt or model change so nothing regresses. Once
+  live, we'd sample real conversations every week and add new failures to the eval set. Rolling
+  out to the next team happens when it clears the bar on their questions, not ours.
+hints:
+  - "'Good enough' by whose definition, and measured on what?"
+  - "Separate before launch (an eval set with a pass bar, rerun on every change) from after launch (monitoring real use and feeding failures back)."
+  - "Outline: 1) agree success metrics 2) eval set of real and edge-case questions 3) automatic + rubric grading, check agreement 4) bar set in advance, regression runs 5) live sampling, failures become new evals"
+variants:
+  - id: concept-005-v1
+    prompt: |
+      "The team changed the assistant's prompt and it 'feels better.' How do
+      you decide whether to ship the change?"
+tags: [evals, metrics, regression, llm]

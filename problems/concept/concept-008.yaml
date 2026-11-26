@@ -1,0 +1,34 @@
+id: concept-008
+track: concept
+topic: concepts/checking-ai-code
+difficulty: easy
+title: Checking AI-written SQL before trusting it
+prompt: |
+  "An analyst used an AI assistant to write a SQL query for a board deck.
+  Before the number goes in front of the board, how would you check it?"
+rubric:
+  - "Read it and restate in plain words what it computes, then compare that with the question actually asked"
+  - "Check the grain and the joins: one row per what? Watch for joins that fan out and double count"
+  - "Sanity-check the numbers: row counts, totals against a known figure, a few rows traced by hand"
+  - "Test edge cases: NULLs, duplicates, date boundaries, filters such as void or test records"
+  - "Get a second check: an independent query or person, and keep the query with the number so it can be reproduced"
+answer: |
+  I'd treat it like code from a new teammate: probably fine, but unverified. First I'd read it and
+  say in plain words what it computes, for example 'paid revenue per customer in Q3', and compare
+  that with what the board slide claims. Then I'd check the grain and joins: what one row means
+  after each join, and whether a join fans out and double counts, like invoices joined to tickets.
+  Next, sanity checks on the output: row counts, the total against a figure finance already trusts,
+  and three or four rows traced by hand to the source. Then the edges: NULLs, duplicate records,
+  whether date ranges include the last day, and whether void or test records are filtered out.
+  Finally, an independent second check, a different query or a second person, and I'd save the
+  query next to the number so anyone can reproduce it.
+hints:
+  - What would you do with a query from a brand-new teammate before putting their number in front of the board?
+  - "Go from meaning (does it answer the question asked?) to mechanics (grain, joins, fan-out) to evidence (counts, known totals, rows traced by hand) to edge cases, then a second check."
+  - "Outline: 1) restate in plain words vs the question 2) grain and fan-out 3) row counts, known totals, trace rows 4) NULLs, duplicates, date bounds, filters 5) independent check, keep the query"
+variants:
+  - id: concept-008-v1
+    prompt: |
+      "In a live interview you're allowed AI help, and it hands you a Python
+      function. The interviewer asks how you know it's right. What do you do?"
+tags: [validation, ai-generated-code, sql, testing]
