@@ -21,6 +21,7 @@ from tutor.grader import grade_problem
 from tutor.problems import HINT_LEVELS, Problem, ProblemError, load_problems
 from tutor.pyrunner import example_cases, grade_python, run_examples, show
 from tutor.sandbox import run_query
+from tutor.skills import SkillError, build_today, load_skills, skill_states
 
 TRACKS = {"sql": "SQL", "python": "Python", "concept": "Concepts"}
 
@@ -71,8 +72,9 @@ def state() -> dict:
 # --- setup ---------------------------------------------------------------------------
 try:
     problems = [p for p in load_problems() if p.track in TRACKS]
-except ProblemError as exc:
-    st.error(f"A problem file is broken, so the app can't start:\n\n{exc}")
+    skills = load_skills(problems)
+except (ProblemError, SkillError) as exc:
+    st.error(f"A problem or skill file is broken, so the app can't start:\n\n{exc}")
     st.stop()
 
 if not paths.PRACTICE_DB.exists():
@@ -101,7 +103,22 @@ if pinned:
     due = [pinned, *(i for i in due if i.problem_id != pinned.problem_id)]
 queued_ids = {i.problem_id for i in queue}
 
-MODES = {"all": "All problems", "drill": f"Drill queue ({len(due)} due)", "progress": "Progress"}
+MODES = {"today": "Today", "all": "All problems", "drill": f"Drill queue ({len(due)} due)",
+         "progress": "Progress"}
+skill_now = {k.skill.id: k for k in skill_states(skills, problems, history)}
+learning_problems = {pid for k in skill_now.values() if k.passed == 0 for pid in k.skill.problem_ids}
+
+
+def new_session(salt: int) -> dict:
+    """Today's mixed session, fixed once built so it doesn't change as you solve."""
+    return {"date": date.today(), "salt": salt, "created": datetime.now(),
+            "items": build_today(skills, problems, history, date.today(), salt=salt),
+            "start_levels": {k: v.level for k, v in skill_now.items()}}
+
+
+def reset_session_choice() -> None:
+    st.session_state.setdefault("sticky", {}).pop("today_item", None)
+    st.session_state.pop("today_item", None)
 
 
 def show_progress() -> None:
@@ -109,6 +126,14 @@ def show_progress() -> None:
     prog = progress.compute(problems, history, today)
     o = prog.overall
     st.title("Progress")
+    st.subheader("Skills")
+    st.dataframe(pd.DataFrame([{
+        "Skill": k.skill.name, "Track": TRACKS[k.skill.track], "Level": k.label,
+        "Progress": f"{k.level} of {k.max_level}",
+        "Next": k.next_step if k.started else "not started yet"} for k in skill_now.values()]),
+        hide_index=True, width="stretch")
+    st.caption("Levels: New → Learning (solved one, help is fine) → one level per difficulty passed "
+               "with clean solves on 2 different problems or variants.")
     if not o.attempts:
         st.info("No graded attempts yet. Submit an answer to a problem and your numbers start here.")
         return
@@ -166,7 +191,8 @@ if mode == "progress":
     st.stop()
 
 with st.sidebar:
-    if not drilling:
+    is_retry = drilling
+    if mode == "all":
         track = sticky(st.radio, "Track", list(TRACKS), "track", horizontal=True, format_func=TRACKS.get)
         listed = [p for p in problems if p.track == track]
         st.caption(f"{len(solved_ids & {p.id for p in listed})} of {len(listed)} solved at least once · "
@@ -178,7 +204,7 @@ with st.sidebar:
                                      f"{pid} · {by_id[pid].title} ({by_id[pid].difficulty})"))
         problem: Problem = by_id[problem_id]
         variant_id = None
-    else:
+    elif mode == "drill":
         st.caption("Problems you didn't solve cleanly (first submit, no hints, no reveal, "
                    "under 5:00). Each stays here until you do.")
         if not due:
@@ -192,6 +218,39 @@ with st.sidebar:
                                    f"{'new variant' if due_by_version[v].kind == 'variant' else 'retry'}"))]
         st.caption(f"Last time: {', '.join(item.reasons)} · missed {item.misses}×")
         problem, variant_id = by_id[item.problem_id], item.variant_id
+    else:
+        sess = s.get("today_session")
+        if not sess or sess["date"] != date.today():
+            sess = s["today_session"] = new_session(0)
+            reset_session_choice()
+        items = sess["items"]
+        done = {(a.problem_id, a.variant_id) for a in history
+                if a.started_at >= sess["created"] and (a.solved or a.revealed)}
+        is_done = lambda i: (i.problem_id, i.variant_id) in done  # noqa: E731
+        n_done = sum(is_done(i) for i in items)
+        st.caption(f"{n_done} of {len(items)} done · reviews, your next step up and new skills, mixed")
+        ups = [f"{k.skill.name}: {k.label}" for sid, k in skill_now.items()
+               if k.level > sess["start_levels"].get(sid, 0)]
+        if ups:
+            st.success("Level up! " + " · ".join(ups))
+        if not items:
+            st.info("Nothing to practise right now. Every skill is maxed and nothing is due.")
+            st.stop()
+        if n_done == len(items):
+            st.success("Session done. Nice work.")
+            if st.button("Start another session", key="new_session"):
+                s["today_session"] = new_session(sess["salt"] + 1)
+                reset_session_choice()
+                st.rerun()
+        by_version = {i.version_id: i for i in items}
+        today_item = by_version[sticky(
+            st.selectbox, "Today's session", list(by_version), "today_item",
+            format_func=lambda v: (f"{'✅' if is_done(by_version[v]) else '◻️'} "
+                                   f"{by_id[by_version[v].problem_id].title}"
+                                   f"{' (variant)' if by_version[v].variant_id else ''}"))]
+        st.caption(today_item.reason)
+        problem, variant_id = by_id[today_item.problem_id], today_item.variant_id
+        is_retry = today_item.kind == "review"
 
     mine = [a for a in history if a.problem_id == problem.id]
     if mine:
@@ -228,12 +287,16 @@ st.caption(f"{version_id} · {problem.topic} · {problem.difficulty} · "
               else f"spoken · pass = {needed(problem)} of {len(problem.rubric)} rubric points" if is_concept
               else f"tables: {', '.join(tables)}"))
 
+if problem.id in learning_problems:
+    st.caption("🌱 Learning stage for this skill: hints are welcome, and solving at all is progress. "
+               "Clean solves (no hints, first submit) come next and move you up a level.")
+
 attempt_id = s.open_attempts.get(version_id)
 if attempt_id is None:
     st.write("The prompt and the clock start together. Target: under "
              f"{clock(TARGET_SECONDS)}, including explaining your approach.")
     if st.button("Start", type="primary", key="start"):
-        s.open_attempts[version_id] = log.start(problem, variant_id=variant_id, is_retry=drilling)
+        s.open_attempts[version_id] = log.start(problem, variant_id=variant_id, is_retry=is_retry)
         if drilling:
             s["drill_pinned"] = item
         st.rerun()
@@ -443,6 +506,15 @@ if attempt.solved:
         f"{attempt.submissions} submits"
     st.success(f"Solved in {clock(attempt.seconds_to_solve)} · {first} · "
                f"{attempt.hints_used} hint(s){' · answer revealed' if attempt.revealed else ''}")
+
+if mode == "today" and (attempt.solved or attempt.revealed):
+    order = [i.version_id for i in items]
+    pos = order.index(version_id)
+    upcoming = [v for v in order[pos + 1:] + order[:pos] if not is_done(by_version[v])]
+    if upcoming and st.button("Next in today's session →", key="next_item", type="primary"):
+        st.session_state.setdefault("sticky", {})["today_item"] = upcoming[0]
+        st.session_state.pop("today_item", None)
+        st.rerun()
 
 if attempt.revealed:
     with st.expander("Example answer" if is_concept else "Reference answer", expanded=True):

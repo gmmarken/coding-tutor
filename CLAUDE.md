@@ -18,6 +18,7 @@ the README's **Plan of attack**.
 - Python problems: the `solution` must pass every test, and a buggy `starter` must fail at least one (tests/test_pyrunner.py checks both).
 - AI hints: the model never receives the reference answer or solution, never grades, and never writes the skeleton hint. Keep the leak check deterministic. Tests must never call the real API: use a fake client or patch `ai_hints.credentials_present`.
 - Concept prompts: self-scored rubric (5 points, pass = 4), hidden until the user has spoken. No model grades or hints on this track. Example answers must stay short enough to say in about two minutes.
+- Every problem belongs to exactly one skill in `problems/skills.yaml` (a test checks). Add new problems to a skill, and keep skills in teaching order.
 - Run `.venv/bin/python -m pytest` and `.venv/bin/python -m tutor.problems` before committing.
 - Tests and demos must never write to the real `data/`. Point them at temp files (patch `tutor.paths`, or set `CODING_TUTOR_DATA_DIR`). `data/attempts.duckdb` is the user's real practice history.
 

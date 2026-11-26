@@ -18,6 +18,13 @@ Each step builds on the one before it. With step 5 done, the SQL track is comple
 6. ✅ **Python track:** test-case runner and problems; Claude API hints with the hand-written ones as fallback.
 7. ✅ **Concept track:** spoken prompts scored against a rubric.
 
+8. ✅ **Skill map + Today session:** 15 skills with levels; a mixed daily session of reviews,
+   your next step up, and new skills introduced gradually.
+9. **Lessons (the learn stage):** a short primer and worked example per skill, Python first.
+10. **Fill the difficulty ladders:** easy SQL window problems, hard Python problems, and 2–3
+    more problems per skill so each one runs easy → medium → hard.
+11. **Session feedback:** a short end-of-session summary of what improved and what's next.
+
 Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.
 
 ## Setup
@@ -44,6 +51,14 @@ Pick a problem and press **Start**. The prompt and the 5-minute clock appear tog
 Explain your approach in 8+ words to unlock the editor. **Run** shows your rows without
 grading. **Submit** grades and logs. **Hint** shows the next of three hints. **Reveal**
 unlocks after your first submit. **New attempt** starts the problem over.
+
+**Today** (the default): a mixed session of 5 items across SQL, Python and concepts. Due
+reviews come first, then new skills (in teaching order, at most two in the learning stage at
+once, and only after their prerequisites), then your next step up in each skill you've
+started. Each skill has a level, from New, through Learning (solved one, help is fine), to one
+level per difficulty passed. Passing a difficulty takes clean solves on 2 different problems
+or variants. Two misses in a row at a level step you back one difficulty. Rules:
+`tutor/skills.py`; the map of problems to skills: `problems/skills.yaml`.
 
 **Drill queue** (sidebar): any problem you didn't solve *cleanly* (right on the first
 submit, no hints, no reveal, under 5:00) goes into the queue and stays there until you do.
@@ -121,6 +136,8 @@ most. Reveal unlocks only after a submit.
 | `tutor/pyrunner.py`, `tutor/_pychild.py` | Runs and grades Python answers in an isolated child process. |
 | `tutor/ai_hints.py` | Claude-written hints, the leak check and the fallback. |
 | `tutor/concepts.py` | Rubric scoring for the spoken concept prompts. |
+| `tutor/skills.py` | Skill levels, unlock rules and the Today session. |
+| `problems/skills.yaml` | Which problems belong to which skill, in teaching order. |
 | `tutor/drill.py` | The repeat-drill queue. |
 | `tutor/attempts.py` | The attempt log and the practice rules. |
 | `tutor/paths.py` | File locations. Set `CODING_TUTOR_DATA_DIR` to move `data/`. |

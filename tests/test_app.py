@@ -25,6 +25,7 @@ def app(practice_db, tmp_path, monkeypatch):
     at = AppTest.from_file(APP, default_timeout=30)
     at.run()
     assert not at.exception
+    at.radio(key="mode").set_value("all").run()  # most tests drive one chosen problem
     return at
 
 
@@ -289,3 +290,57 @@ def test_concept_hints_are_hand_written_even_with_ai_on(app, monkeypatch):
     explained(app)
     app.button(key="hint").click().run()
     assert any(m.value.startswith("**Hint 1 · nudge:**") for m in app.markdown)
+
+
+# --- Today mode ---------------------------------------------------------------------------
+
+def solve_current(app, explanation=APPROACH):
+    """Start the selected item and submit the known answer for it."""
+    from tutor.problems import load_problems
+    probs = {p.id: p for p in load_problems()}
+    version = app.selectbox(key="today_item").value
+    pid = version.split("-v")[0]
+    p = probs[pid]
+    v = next((x for x in p.variants if x.id == version), None)
+    started(app)
+    area(app, "explain_").input(explanation)
+    app.button(key="lock").click().run()
+    if p.track == "sql":
+        area(app, "sql_").input(v.reference if v else p.reference)
+    else:
+        area(app, "code_").input(v.solution if v else p.solution)
+    app.button(key="submit").click().run()
+    assert not app.exception
+    return p
+
+
+def test_today_is_the_default_and_starts_two_new_skills(practice_db, tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "PRACTICE_DB", practice_db)
+    monkeypatch.setattr(paths, "ATTEMPTS_DB", tmp_path / "attempts.duckdb")
+    monkeypatch.setattr(ai_hints, "credentials_present", lambda: False)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert at.radio(key="mode").value == "today"
+    box = at.selectbox(key="today_item")
+    assert len(box.options) == 5
+    assert any("0 of 5 done" in c.value for c in at.sidebar.caption)
+    assert any(c.value.startswith("New skill:") for c in at.sidebar.caption)
+    assert any("Learning stage" in c.value for c in at.caption)
+
+
+def test_today_solve_then_next_and_level_up(app):
+    app.radio(key="mode").set_value("today").run()
+    first = app.selectbox(key="today_item").value
+    p = solve_current(app)
+    assert any("Solved in" in m.value for m in app.success)
+    assert any("Level up!" in m.value and "Learning" in m.value for m in app.sidebar.success)
+    assert any("1 of 5 done" in c.value for c in app.sidebar.caption)
+    assert "✅" in app.selectbox(key="today_item").format_func(first)
+
+    app.button(key="next_item").click().run()
+    assert not app.exception and app.selectbox(key="today_item").value != first
+    assert app.button(key="start")  # the next item is waiting to be started
+
+    app.radio(key="mode").set_value("progress").run()
+    skills_table = app.dataframe[0].value
+    row = skills_table[skills_table["Level"] == "Learning"]
+    assert len(row) == 1 and row.iloc[0]["Progress"] == "1 of 2"
