@@ -123,7 +123,7 @@ def show_lessons() -> None:
         ids = [k.id for k in skills if k.id in lessons]
         sid = sticky(st.selectbox, "Lesson", ids, "lesson_pick",
                      format_func=lambda i: f"{'✅' if i in lessons_read else '◻️'} {lessons[i].title}")
-        st.caption(f"{len(lessons_read & set(ids))} of {len(ids)} read · more lessons are on the way")
+        st.caption(f"{len(lessons_read & set(ids))} of {len(ids)} read")
     lesson = lessons[sid]
     st.title(lesson.title)
     for_skill = next(k for k in skills if k.id == sid)

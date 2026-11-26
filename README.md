@@ -20,9 +20,8 @@ Each step builds on the one before it. With step 5 done, the SQL track is comple
 
 8. ✅ **Skill map + Today session:** 15 skills with levels; a mixed daily session of reviews,
    your next step up, and new skills introduced gradually.
-9. ◐ **Lessons (the learn stage):** a short primer, worked example, traps and self-check per
-   skill. Written for the first 6 skills (all 4 Python skills, SQL joins basics, SQL aggregates);
-   the other 9 to follow.
+9. ✅ **Lessons (the learn stage):** a short primer, worked example, traps and self-check for
+   each of the 15 skills.
 10. **Fill the difficulty ladders:** easy SQL window problems, hard Python problems, and 2–3
     more problems per skill so each one runs easy → medium → hard.
 11. **Session feedback:** a short end-of-session summary of what improved and what's next.

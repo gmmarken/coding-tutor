@@ -14,8 +14,8 @@ LESSONS = load_lessons(SKILL_IDS)
 FIRST_SIX = {"py-fundamentals", "py-pandas", "py-debugging", "py-dsa", "sql-joins-basics", "sql-aggregates"}
 
 
-def test_the_first_six_skills_have_lessons():
-    assert FIRST_SIX <= set(LESSONS)
+def test_every_skill_has_a_lesson():
+    assert set(LESSONS) == SKILL_IDS
     for lesson in LESSONS.values():
         assert lesson.title and lesson.answers and 2 <= lesson.minutes <= 6, lesson.skill_id
 
@@ -54,8 +54,9 @@ def test_worked_python_examples_give_the_answers_they_claim():
     assert list(out.columns) == ["priority", "tickets"]
 
 
-@pytest.mark.parametrize("skill_id", ["sql-joins-basics", "sql-aggregates"])
+@pytest.mark.parametrize("skill_id", sorted(k for k in LESSONS if k.startswith("sql-")))
 def test_every_sql_block_runs_on_the_practice_data(con, skill_id):
+    assert LESSONS[skill_id].code_blocks("sql"), f"{skill_id}: a SQL lesson needs a worked SQL example"
     for block in LESSONS[skill_id].code_blocks("sql"):
         assert con.execute(block).fetchall(), f"{skill_id}: a worked example returns no rows"
 

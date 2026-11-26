@@ -381,7 +381,12 @@ def test_lesson_can_be_skipped(fresh):
     assert fresh.button(key="start")
 
 
-def test_skill_without_a_lesson_goes_straight_to_the_problem(fresh):
+def test_skill_without_a_lesson_goes_straight_to_the_problem(fresh, monkeypatch):
+    import tutor.lessons as lessons_mod
+    real = lessons_mod.load_lessons
+    monkeypatch.setattr(lessons_mod, "load_lessons",
+                        lambda ids, *a, **k: {i: l for i, l in real(ids).items() if not i.startswith("c-")})
+    fresh.run()
     fresh.radio(key="track").set_value("concept").run()
     assert fresh.button(key="start") and not [b for b in fresh.button if b.key == "lesson_done"]
 
@@ -390,9 +395,9 @@ def test_lessons_mode(fresh):
     fresh.radio(key="mode").set_value("lessons").run()
     assert not fresh.exception
     assert fresh.title[0].value == "Python fundamentals"
-    assert any("0 of 6 read" in c.value for c in fresh.sidebar.caption)
+    assert any("0 of 15 read" in c.value for c in fresh.sidebar.caption)
     fresh.button(key="mark_read").click().run()
-    assert any("1 of 6 read" in c.value for c in fresh.sidebar.caption)
+    assert any("1 of 15 read" in c.value for c in fresh.sidebar.caption)
     fresh.radio(key="mode").set_value("progress").run()
     table = fresh.dataframe[0].value
     assert table.loc[table["Skill"] == "SQL joins, the basics", "Next"].item() == "read the lesson"
