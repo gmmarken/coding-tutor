@@ -10,6 +10,7 @@ from tutor import ai_hints, paths
 from tutor.attempts import AttemptLog
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
+ALL_LESSONS = [p.stem for p in (Path(__file__).resolve().parents[1] / "problems" / "lessons").glob("*.md")]
 APPROACH = "Left join customers to deployments and keep the customers where nothing matched."
 WRONG = "SELECT customer_id, company_name FROM customers"
 RIGHT = ("SELECT c.customer_id, c.company_name FROM customers c WHERE NOT EXISTS "
@@ -22,6 +23,9 @@ def app(practice_db, tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "ATTEMPTS_DB", tmp_path / "attempts.duckdb")
     # Never call the real API from tests, even on a machine with credentials.
     monkeypatch.setattr(ai_hints, "credentials_present", lambda: False)
+    log = AttemptLog(tmp_path / "attempts.duckdb")
+    for skill_id in ALL_LESSONS:  # most tests aren't about lessons: skip the lesson gate
+        log.mark_lesson_read(skill_id)
     at = AppTest.from_file(APP, default_timeout=30)
     at.run()
     assert not at.exception
@@ -116,7 +120,8 @@ def test_offers_to_build_missing_practice_data(tmp_path, monkeypatch):
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert "no practice data" in at.warning[0].value
     at.button(key="build").click().run()
-    assert (tmp_path / "practice.duckdb").exists() and at.button(key="start")
+    assert (tmp_path / "practice.duckdb").exists()
+    assert [b for b in at.button if b.key in ("start", "lesson_done")]  # first a lesson, or the problem
 
 
 def test_drill_queue_offers_the_variant_after_a_miss(app):
@@ -324,7 +329,7 @@ def test_today_is_the_default_and_starts_two_new_skills(practice_db, tmp_path, m
     assert len(box.options) == 5
     assert any("0 of 5 done" in c.value for c in at.sidebar.caption)
     assert any(c.value.startswith("New skill:") for c in at.sidebar.caption)
-    assert any("Learning stage" in c.value for c in at.caption)
+    assert any("New skill:" in i.value for i in at.info)  # no lessons read yet: the lesson comes first
 
 
 def test_today_solve_then_next_and_level_up(app):
@@ -344,3 +349,51 @@ def test_today_solve_then_next_and_level_up(app):
     skills_table = app.dataframe[0].value
     row = skills_table[skills_table["Level"] == "Learning"]
     assert len(row) == 1 and row.iloc[0]["Progress"] == "1 of 2"
+
+
+
+# --- lessons ------------------------------------------------------------------------------
+
+@pytest.fixture()
+def fresh(practice_db, tmp_path, monkeypatch):
+    """The app with no lessons read yet."""
+    monkeypatch.setattr(paths, "PRACTICE_DB", practice_db)
+    monkeypatch.setattr(paths, "ATTEMPTS_DB", tmp_path / "attempts.duckdb")
+    monkeypatch.setattr(ai_hints, "credentials_present", lambda: False)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.radio(key="mode").set_value("all").run()
+    return at
+
+
+def test_lesson_comes_before_a_new_skills_first_problem(fresh):
+    assert any("New skill: **SQL joins, the basics**" in i.value for i in fresh.info)
+    assert fresh.subheader[0].value == "SQL joins, the basics"
+    assert not [b for b in fresh.button if b.key == "start"]
+    fresh.button(key="lesson_done").click().run()
+    assert fresh.button(key="start")
+    assert AttemptLog(paths.ATTEMPTS_DB).lessons_read() == {"sql-joins-basics"}
+    started(fresh)  # and the lesson stays one click away while learning
+    assert any(e.label == "📖 Lesson: SQL joins, the basics" for e in fresh.expander)
+
+
+def test_lesson_can_be_skipped(fresh):
+    fresh.button(key="lesson_skip").click().run()
+    assert fresh.button(key="start")
+
+
+def test_skill_without_a_lesson_goes_straight_to_the_problem(fresh):
+    fresh.radio(key="track").set_value("concept").run()
+    assert fresh.button(key="start") and not [b for b in fresh.button if b.key == "lesson_done"]
+
+
+def test_lessons_mode(fresh):
+    fresh.radio(key="mode").set_value("lessons").run()
+    assert not fresh.exception
+    assert fresh.title[0].value == "Python fundamentals"
+    assert any("0 of 6 read" in c.value for c in fresh.sidebar.caption)
+    fresh.button(key="mark_read").click().run()
+    assert any("1 of 6 read" in c.value for c in fresh.sidebar.caption)
+    fresh.radio(key="mode").set_value("progress").run()
+    table = fresh.dataframe[0].value
+    assert table.loc[table["Skill"] == "SQL joins, the basics", "Next"].item() == "read the lesson"
+    assert table.loc[table["Skill"] == "Python fundamentals", "Next"].item() == "not started yet"

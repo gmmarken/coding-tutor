@@ -22,6 +22,7 @@ from tutor.problems import HINT_LEVELS, Problem, ProblemError, load_problems
 from tutor.pyrunner import example_cases, grade_python, run_examples, show
 from tutor.sandbox import run_query
 from tutor.skills import SkillError, build_today, load_skills, skill_states
+from tutor.lessons import LessonError, load_lessons
 
 TRACKS = {"sql": "SQL", "python": "Python", "concept": "Concepts"}
 
@@ -73,8 +74,9 @@ def state() -> dict:
 try:
     problems = [p for p in load_problems() if p.track in TRACKS]
     skills = load_skills(problems)
-except (ProblemError, SkillError) as exc:
-    st.error(f"A problem or skill file is broken, so the app can't start:\n\n{exc}")
+    lessons = load_lessons({k.id for k in skills})
+except (ProblemError, SkillError, LessonError) as exc:
+    st.error(f"A problem, skill or lesson file is broken, so the app can't start:\n\n{exc}")
     st.stop()
 
 if not paths.PRACTICE_DB.exists():
@@ -104,8 +106,32 @@ if pinned:
 queued_ids = {i.problem_id for i in queue}
 
 MODES = {"today": "Today", "all": "All problems", "drill": f"Drill queue ({len(due)} due)",
-         "progress": "Progress"}
+         "lessons": "Lessons", "progress": "Progress"}
 skill_now = {k.skill.id: k for k in skill_states(skills, problems, history)}
+skill_of = {pid: k for k in skills for pid in k.problem_ids}
+lessons_read = log.lessons_read()
+
+
+def show_lesson(lesson) -> None:
+    st.markdown(lesson.body)
+    with st.expander("Answers to the self-check"):
+        st.markdown(lesson.answers)
+
+
+def show_lessons() -> None:
+    with st.sidebar:
+        ids = [k.id for k in skills if k.id in lessons]
+        sid = sticky(st.selectbox, "Lesson", ids, "lesson_pick",
+                     format_func=lambda i: f"{'✅' if i in lessons_read else '◻️'} {lessons[i].title}")
+        st.caption(f"{len(lessons_read & set(ids))} of {len(ids)} read · more lessons are on the way")
+    lesson = lessons[sid]
+    st.title(lesson.title)
+    for_skill = next(k for k in skills if k.id == sid)
+    st.caption(f"{lesson.minutes} min read · {TRACKS[for_skill.track]} · {for_skill.name}")
+    show_lesson(lesson)
+    if sid not in lessons_read and st.button("Mark as read", key="mark_read"):
+        log.mark_lesson_read(sid)
+        st.rerun()
 learning_problems = {pid for k in skill_now.values() if k.passed == 0 for pid in k.skill.problem_ids}
 
 
@@ -130,7 +156,9 @@ def show_progress() -> None:
     st.dataframe(pd.DataFrame([{
         "Skill": k.skill.name, "Track": TRACKS[k.skill.track], "Level": k.label,
         "Progress": f"{k.level} of {k.max_level}",
-        "Next": k.next_step if k.started else "not started yet"} for k in skill_now.values()]),
+        "Next": k.next_step if k.started else ("read the lesson" if k.skill.id in lessons
+                                                 and k.skill.id not in lessons_read else "not started yet"),
+    } for k in skill_now.values()]),
         hide_index=True, width="stretch")
     st.caption("Levels: New → Learning (solved one, help is fine) → one level per difficulty passed "
                "with clean solves on 2 different problems or variants.")
@@ -188,6 +216,9 @@ with st.sidebar:
                    "download the proof log.")
 if mode == "progress":
     show_progress()
+    st.stop()
+if mode == "lessons":
+    show_lessons()
     st.stop()
 
 with st.sidebar:
@@ -287,11 +318,33 @@ st.caption(f"{version_id} · {problem.topic} · {problem.difficulty} · "
               else f"spoken · pass = {needed(problem)} of {len(problem.rubric)} rubric points" if is_concept
               else f"tables: {', '.join(tables)}"))
 
+skill = skill_of[problem.id]
+lesson = lessons.get(skill.id)
+attempt_id = s.open_attempts.get(version_id)
+
+# The learn stage: a skill's lesson comes before its first problem (skippable).
+if (lesson and skill.id not in lessons_read and not skill_now[skill.id].started
+        and attempt_id is None and mode in ("today", "all")):
+    st.info(f"📖 New skill: **{skill.name}**. Read this short lesson first "
+            f"(about {lesson.minutes} min), then the problem.")
+    st.subheader(lesson.title)
+    show_lesson(lesson)
+    c1, c2 = st.columns(2)
+    if c1.button("I've read it: on to the problem", key="lesson_done", type="primary", width="stretch"):
+        log.mark_lesson_read(skill.id)
+        st.rerun()
+    if c2.button("Skip, I know this", key="lesson_skip", width="stretch"):
+        log.mark_lesson_read(skill.id)
+        st.rerun()
+    st.stop()
+
 if problem.id in learning_problems:
     st.caption("🌱 Learning stage for this skill: hints are welcome, and solving at all is progress. "
                "Clean solves (no hints, first submit) come next and move you up a level.")
+    if lesson:
+        with st.expander(f"📖 Lesson: {lesson.title}"):
+            show_lesson(lesson)
 
-attempt_id = s.open_attempts.get(version_id)
 if attempt_id is None:
     st.write("The prompt and the clock start together. Target: under "
              f"{clock(TARGET_SECONDS)}, including explaining your approach.")

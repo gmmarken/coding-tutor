@@ -20,7 +20,7 @@ import duckdb
 from tutor.paths import ATTEMPTS_DB
 from tutor.problems import HINT_LEVELS, Problem
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: lessons_read
 MIN_EXPLAIN_WORDS = 8
 
 _SCHEMA = """
@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS submissions (
     correct       BOOLEAN NOT NULL,
     summary       VARCHAR,
     elapsed_ms    DOUBLE
+);
+CREATE TABLE IF NOT EXISTS lessons_read (
+    skill_id VARCHAR PRIMARY KEY,
+    read_at  TIMESTAMP NOT NULL
 );
 """
 
@@ -88,7 +92,7 @@ class AttemptLog:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._con() as con:
             con.execute(_SCHEMA)
-            con.execute("INSERT OR IGNORE INTO meta VALUES ('schema_version', ?)", [str(SCHEMA_VERSION)])
+            con.execute("INSERT OR REPLACE INTO meta VALUES ('schema_version', ?)", [str(SCHEMA_VERSION)])
 
     @contextmanager
     def _con(self):
@@ -171,6 +175,16 @@ class AttemptLog:
                 "solved_at = ?, seconds_to_solve = ? WHERE attempt_id = ?",
                 [first, solved_at, seconds, attempt_id])
         return self.get(attempt_id)
+
+    # --- lessons ------------------------------------------------------------------------
+    def mark_lesson_read(self, skill_id: str) -> None:
+        """Remember that a skill's lesson was read (the first time counts)."""
+        with self._con() as con:
+            con.execute("INSERT OR IGNORE INTO lessons_read VALUES (?, ?)", [skill_id, self.now()])
+
+    def lessons_read(self) -> set[str]:
+        with self._con() as con:
+            return {r[0] for r in con.execute("SELECT skill_id FROM lessons_read").fetchall()}
 
     def reveal(self, attempt_id: int) -> None:
         a = self.get(attempt_id)

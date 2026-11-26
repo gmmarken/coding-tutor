@@ -20,7 +20,9 @@ Each step builds on the one before it. With step 5 done, the SQL track is comple
 
 8. ✅ **Skill map + Today session:** 15 skills with levels; a mixed daily session of reviews,
    your next step up, and new skills introduced gradually.
-9. **Lessons (the learn stage):** a short primer and worked example per skill, Python first.
+9. ◐ **Lessons (the learn stage):** a short primer, worked example, traps and self-check per
+   skill. Written for the first 6 skills (all 4 Python skills, SQL joins basics, SQL aggregates);
+   the other 9 to follow.
 10. **Fill the difficulty ladders:** easy SQL window problems, hard Python problems, and 2–3
     more problems per skill so each one runs easy → medium → hard.
 11. **Session feedback:** a short end-of-session summary of what improved and what's next.
@@ -59,6 +61,12 @@ started. Each skill has a level, from New, through Learning (solved one, help is
 level per difficulty passed. Passing a difficulty takes clean solves on 2 different problems
 or variants. Two misses in a row at a level step you back one difficulty. Rules:
 `tutor/skills.py`; the map of problems to skills: `problems/skills.yaml`.
+
+**Lessons**: before your first problem in a skill, a short lesson appears: the idea, a
+worked example, common traps and a self-check (you can skip it). While you're still learning
+the skill it stays one click away on each problem, and the **Lessons** mode lets you read any
+of them whenever you like. Files: `problems/lessons/<skill-id>.md`. Every code block in them
+is run by the tests.
 
 **Drill queue** (sidebar): any problem you didn't solve *cleanly* (right on the first
 submit, no hints, no reveal, under 5:00) goes into the queue and stays there until you do.
@@ -138,6 +146,7 @@ most. Reveal unlocks only after a submit.
 | `tutor/concepts.py` | Rubric scoring for the spoken concept prompts. |
 | `tutor/skills.py` | Skill levels, unlock rules and the Today session. |
 | `problems/skills.yaml` | Which problems belong to which skill, in teaching order. |
+| `tutor/lessons.py`, `problems/lessons/` | Lessons for the learn stage, one per skill. |
 | `tutor/drill.py` | The repeat-drill queue. |
 | `tutor/attempts.py` | The attempt log and the practice rules. |
 | `tutor/paths.py` | File locations. Set `CODING_TUTOR_DATA_DIR` to move `data/`. |
