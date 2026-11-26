@@ -32,7 +32,9 @@ python3.10 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-Then practice:
+Then practice. The easiest way on a Mac is to double-click **`start-tutor.command`** in
+Finder: it sets up the environment on first run, starts the app on this laptop only
+(127.0.0.1:8501) and opens your browser. Close its Terminal window to stop it. Or run it directly:
 
 ```bash
 .venv/bin/streamlit run app.py

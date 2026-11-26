@@ -2,4 +2,6 @@
 gatherUsageStats = false
 
 [server]
+# Only this laptop can reach the app: the Python track runs submitted code.
+address = "127.0.0.1"
 runOnSave = true
