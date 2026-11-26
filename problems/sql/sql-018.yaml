@@ -1,0 +1,39 @@
+id: sql-018
+track: sql
+topic: aggregates/share
+difficulty: medium
+title: Share of billings by plan tier
+prompt: |
+  For 2025, what share of net billings came from each plan tier? Net billings
+  are the sum of amount_usd over invoices that aren't void (credit notes
+  count). Show the share as a percentage rounded to 1 decimal place.
+
+  Return plan_tier, billed and pct_of_total. Row order doesn't matter.
+tables: [customers, invoices]
+reference: |
+  SELECT c.plan_tier, SUM(i.amount_usd) AS billed,
+         ROUND(100 * SUM(i.amount_usd) / SUM(SUM(i.amount_usd)) OVER (), 1) AS pct_of_total
+  FROM invoices AS i
+  JOIN customers AS c ON c.customer_id = i.customer_id
+  WHERE i.status <> 'void'
+    AND i.invoice_date >= DATE '2025-01-01' AND i.invoice_date < DATE '2026-01-01'
+  GROUP BY c.plan_tier
+hints:
+  - The total you divide by is the sum over all tiers, but you're grouped by tier. How do you see the grand total from inside each group?
+  - SUM(SUM(x)) OVER () adds up the group totals across every row of the result. A CROSS JOIN to a one-row total, or a scalar subquery, works too.
+  - "SELECT c.plan_tier, SUM(i.amount_usd) AS billed, ROUND(100 * SUM(i.amount_usd) / ___, 1) FROM invoices i JOIN customers c ON ___ WHERE ___ GROUP BY c.plan_tier"
+variants:
+  - id: sql-018-v1
+    tables: [usage_events]
+    prompt: |
+      What share of usage events in the first half of 2026 (January 1 to June
+      30, all day) does each event_type account for? Count raw rows. Show a
+      percentage rounded to 1 decimal place. Return event_type, events and
+      pct_of_total.
+    reference: |
+      SELECT event_type, COUNT(*) AS events,
+             ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS pct_of_total
+      FROM usage_events
+      WHERE event_ts >= TIMESTAMP '2026-01-01' AND event_ts < TIMESTAMP '2026-07-01'
+      GROUP BY event_type
+tags: [percent-of-total, window, aggregate]

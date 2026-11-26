@@ -1,0 +1,85 @@
+id: sql-030
+track: sql
+topic: mixed/client-question
+difficulty: hard
+title: Which accounts are at risk?
+prompt: |
+  A client success lead asks: "which accounts are at risk?" You've agreed on
+  this definition with them. A customer_id is at risk if either is true:
+
+  - **usage drop:** across all of the customer's deployments, distinct active
+    users in June 2026 are fewer than 70% of distinct active users in March
+    2026 (customers with no March users can't drop). Zero June users counts
+    as a drop.
+  - **P1 load:** the customer opened 2 or more P1 tickets in Q2 2026 (April 1
+    to June 30, all day). Priority is typed by hand: 'p1' and 'P1 ' count.
+
+  Use customer_id as it appears on deployments and tickets. Months run from the
+  1st to the last day, all day. Return customer_id and reason: 'usage drop',
+  'p1 tickets' or 'both'. Row order doesn't matter.
+tables: [deployments, tickets, usage_events]
+reference: |
+  WITH mar AS (
+      SELECT d.customer_id, COUNT(DISTINCT e.user_id) AS users
+      FROM usage_events AS e JOIN deployments AS d ON d.deployment_id = e.deployment_id
+      WHERE e.event_ts >= TIMESTAMP '2026-03-01' AND e.event_ts < TIMESTAMP '2026-04-01'
+      GROUP BY d.customer_id
+  ),
+  jun AS (
+      SELECT d.customer_id, COUNT(DISTINCT e.user_id) AS users
+      FROM usage_events AS e JOIN deployments AS d ON d.deployment_id = e.deployment_id
+      WHERE e.event_ts >= TIMESTAMP '2026-06-01' AND e.event_ts < TIMESTAMP '2026-07-01'
+      GROUP BY d.customer_id
+  ),
+  usage_drop AS (
+      SELECT mar.customer_id
+      FROM mar LEFT JOIN jun ON jun.customer_id = mar.customer_id
+      WHERE COALESCE(jun.users, 0) < 0.7 * mar.users
+  ),
+  p1 AS (
+      SELECT customer_id
+      FROM tickets
+      WHERE UPPER(TRIM(priority)) = 'P1'
+        AND opened_at >= TIMESTAMP '2026-04-01' AND opened_at < TIMESTAMP '2026-07-01'
+      GROUP BY customer_id
+      HAVING COUNT(*) >= 2
+  )
+  SELECT COALESCE(u.customer_id, p.customer_id) AS customer_id,
+         CASE WHEN u.customer_id IS NOT NULL AND p.customer_id IS NOT NULL THEN 'both'
+              WHEN u.customer_id IS NOT NULL THEN 'usage drop'
+              ELSE 'p1 tickets' END AS reason
+  FROM usage_drop AS u
+  FULL OUTER JOIN p1 AS p ON p.customer_id = u.customer_id
+hints:
+  - Say the plan out loud before you write any SQL. There are two independent tests, each producing a list of customers, then a step that combines the two lists.
+  - Build each test as its own CTE. For the drop, LEFT JOIN March to June so a customer with no June users shows up, and treat that as 0. Combine the two lists with a FULL OUTER JOIN, so each list keeps the customers the other one lacks, and label with CASE.
+  - "WITH mar AS (...), jun AS (...), usage_drop AS (SELECT mar.customer_id FROM mar LEFT JOIN jun ON ___ WHERE COALESCE(jun.users, 0) < 0.7 * mar.users), p1 AS (... HAVING COUNT(*) >= 2) SELECT COALESCE(u.customer_id, p.customer_id), CASE ... END FROM usage_drop u FULL OUTER JOIN p1 p ON ___"
+variants:
+  - id: sql-030-v1
+    tables: [deployments, usage_events]
+    prompt: |
+      The same lead asks: "who's ready to expand?" Agreed definition: across
+      a customer's live production deployments (status 'live', environment
+      'prod', seat count known), distinct active users in June 2026 are at
+      least 80% of their total licensed seats. Return customer_id,
+      active_users and seats.
+    reference: |
+      WITH live AS (
+          SELECT deployment_id, customer_id, seats
+          FROM deployments
+          WHERE status = 'live' AND environment = 'prod' AND seats IS NOT NULL
+      ),
+      seat_totals AS (
+          SELECT customer_id, SUM(seats) AS seats FROM live GROUP BY customer_id
+      ),
+      users AS (
+          SELECT l.customer_id, COUNT(DISTINCT e.user_id) AS active_users
+          FROM usage_events AS e JOIN live AS l ON l.deployment_id = e.deployment_id
+          WHERE e.event_ts >= TIMESTAMP '2026-06-01' AND e.event_ts < TIMESTAMP '2026-07-01'
+          GROUP BY l.customer_id
+      )
+      SELECT s.customer_id, u.active_users, s.seats
+      FROM seat_totals AS s
+      JOIN users AS u ON u.customer_id = s.customer_id
+      WHERE u.active_users >= 0.8 * s.seats
+tags: [cte, full-outer-join, business-rule, open-ended]

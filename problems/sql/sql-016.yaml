@@ -1,0 +1,40 @@
+id: sql-016
+track: sql
+topic: joins/full-outer
+difficulty: medium
+title: CRM vs deployments reconciliation
+prompt: |
+  Ops wants to reconcile the CRM (customers) with deployments. List every
+  customer_id that is on only one side:
+  - in customers but with no deployment at all: issue = 'no deployments'
+  - on a deployment but not in customers: issue = 'unknown customer'
+
+  Return customer_id and issue, one row per customer_id. Row order doesn't matter.
+tables: [customers, deployments]
+reference: |
+  SELECT COALESCE(c.customer_id, d.customer_id) AS customer_id,
+         CASE WHEN d.customer_id IS NULL THEN 'no deployments' ELSE 'unknown customer' END AS issue
+  FROM customers AS c
+  FULL OUTER JOIN (SELECT DISTINCT customer_id FROM deployments) AS d
+    ON d.customer_id = c.customer_id
+  WHERE c.customer_id IS NULL OR d.customer_id IS NULL
+hints:
+  - A LEFT JOIN only finds one side of the mismatch. You need both sides at once.
+  - FULL OUTER JOIN keeps unmatched rows from both tables. Then the side that came back NULL tells you which issue it is, and COALESCE gives you one customer_id column. Deduplicate deployments to one row per customer first.
+  - "SELECT COALESCE(c.customer_id, d.customer_id), CASE WHEN ___ IS NULL THEN 'no deployments' ELSE 'unknown customer' END FROM customers c FULL OUTER JOIN (SELECT DISTINCT customer_id FROM deployments) d ON ___ WHERE ___"
+variants:
+  - id: sql-016-v1
+    tables: [deployments, usage_events]
+    prompt: |
+      Reconcile deployments with usage_events. List every deployment_id on only
+      one side: in deployments with no events at all (issue = 'no usage'), or
+      in usage_events but not in deployments (issue = 'unknown deployment').
+      Return deployment_id and issue.
+    reference: |
+      SELECT COALESCE(d.deployment_id, e.deployment_id) AS deployment_id,
+             CASE WHEN e.deployment_id IS NULL THEN 'no usage' ELSE 'unknown deployment' END AS issue
+      FROM deployments AS d
+      FULL OUTER JOIN (SELECT DISTINCT deployment_id FROM usage_events) AS e
+        ON e.deployment_id = d.deployment_id
+      WHERE d.deployment_id IS NULL OR e.deployment_id IS NULL
+tags: [full-outer-join, coalesce, reconciliation]

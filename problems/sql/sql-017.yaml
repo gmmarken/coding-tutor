@@ -1,0 +1,40 @@
+id: sql-017
+track: sql
+topic: joins/multi-table
+difficulty: easy
+title: P1 tickets on Atlas production
+prompt: |
+  The Atlas product lead wants every P1 ticket filed against a production
+  (environment = 'prod') Atlas deployment, with the customer's name. Priority
+  was typed by hand, so 'p1' and 'P1 ' count as P1.
+
+  Return ticket_id, company_name, deployment_id and opened_at. Row order
+  doesn't matter.
+tables: [customers, deployments, tickets]
+reference: |
+  SELECT t.ticket_id, c.company_name, d.deployment_id, t.opened_at
+  FROM tickets AS t
+  JOIN deployments AS d ON d.deployment_id = t.deployment_id
+  JOIN customers AS c ON c.customer_id = t.customer_id
+  WHERE UPPER(TRIM(t.priority)) = 'P1'
+    AND d.product = 'Atlas'
+    AND d.environment = 'prod'
+hints:
+  - Start from tickets. Which column links a ticket to the deployment it's about?
+  - Join tickets to deployments on deployment_id (not customer_id, which would match every deployment the customer has), then to customers for the name. Clean the priority before comparing.
+  - "SELECT t.ticket_id, c.company_name, d.deployment_id, t.opened_at FROM tickets t JOIN deployments d ON d.deployment_id = ___ JOIN customers c ON ___ WHERE UPPER(TRIM(t.priority)) = 'P1' AND ___"
+variants:
+  - id: sql-017-v1
+    tables: [customers, invoices]
+    prompt: |
+      Finance wants every open invoice (status = 'open') for manufacturing
+      customers managed by Jordan Patel. Return invoice_id, company_name,
+      invoice_date and amount_usd.
+    reference: |
+      SELECT i.invoice_id, c.company_name, i.invoice_date, i.amount_usd
+      FROM invoices AS i
+      JOIN customers AS c ON c.customer_id = i.customer_id
+      WHERE i.status = 'open'
+        AND c.industry = 'manufacturing'
+        AND c.account_manager = 'Jordan Patel'
+tags: [inner-join, multi-table, filters]

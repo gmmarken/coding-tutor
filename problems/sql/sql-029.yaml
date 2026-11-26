@@ -1,0 +1,37 @@
+id: sql-029
+track: sql
+topic: joins/date-bounds
+difficulty: medium
+title: Usage before go-live
+prompt: |
+  Some usage happens before a deployment officially goes live (testing during
+  implementation). For each deployment with any such events, count the usage
+  events with event_ts earlier than the deployment's went_live_at. Count raw
+  rows.
+
+  Return deployment_id and pre_launch_events. Row order doesn't matter.
+tables: [deployments, usage_events]
+reference: |
+  SELECT e.deployment_id, COUNT(*) AS pre_launch_events
+  FROM usage_events AS e
+  JOIN deployments AS d ON d.deployment_id = e.deployment_id
+  WHERE e.event_ts < d.went_live_at
+  GROUP BY e.deployment_id
+hints:
+  - The cutoff is different for every deployment, so it has to come from a join, not a fixed date.
+  - Join each event to its deployment and compare event_ts with that deployment's went_live_at in WHERE. A DATE compares as midnight, so events on go-live day itself aren't counted.
+  - "SELECT e.deployment_id, COUNT(*) FROM usage_events e JOIN deployments d ON ___ WHERE e.event_ts < ___ GROUP BY e.deployment_id"
+variants:
+  - id: sql-029-v1
+    tables: [deployments, tickets]
+    prompt: |
+      Count, per product, the tickets that were opened against a deployment
+      (tickets.deployment_id) before that deployment's went_live_at. Return
+      product and tickets.
+    reference: |
+      SELECT d.product, COUNT(*) AS tickets
+      FROM tickets AS t
+      JOIN deployments AS d ON d.deployment_id = t.deployment_id
+      WHERE t.opened_at < d.went_live_at
+      GROUP BY d.product
+tags: [join, date-comparison, per-row-cutoff]

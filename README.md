@@ -6,13 +6,13 @@ and never decides whether you got it right. Grading is deterministic.
 
 ## Plan of attack
 
-Each step builds on the one before it. The SQL track is usable on its own once step 5 is done.
+Each step builds on the one before it. With step 5 done, the SQL track is complete: 30 problems, each with a variant.
 
 1. ✅ **Foundation:** repo, synthetic data generator, problem format and loader.
 2. ✅ **Grader:** SQL sandbox (SELECT only, timeout, row cap), result-set comparison, attempt log.
 3. ✅ **Practice loop:** Streamlit page with the schema view, explain-first lock, timer, run/submit, diff, hint ladder, reveal after the first submit.
 4. ✅ **SQL content, part 1:** topic mix set by what live technical screens test; first 15 problems; repeat-drill queue.
-5. **SQL content, part 2:** last 15 problems; progress dashboard; proof-log export.
+5. ✅ **SQL content, part 2:** last 15 problems; progress dashboard; proof-log export.
 6. **Python track:** test-case runner and problems; Claude API hints with the hand-written ones as fallback.
 7. **Concept track:** spoken prompts scored against a rubric.
 
@@ -46,6 +46,15 @@ submit, no hints, no reveal, under 5:00) goes into the queue and stays there unt
 It offers an untried hand-written variant straight away (a new question on the same skill),
 otherwise a retry of the version you did longest ago, due one day after your last attempt.
 Rules: `tutor/drill.py`. The planned 30 problems: `docs/sql-problem-plan.md`.
+
+**Progress** (sidebar): clean-solve rate, first-submit accuracy, share solved under 5:00,
+median solve time, coverage, streak and drill queue, then the same numbers by topic and by
+difficulty, with your weakest topics called out. **Download proof log** saves a Markdown
+summary (counts only, no answers or code) you can share as a record of practice. From the terminal:
+
+```bash
+.venv/bin/python -m tutor.progress --out practice-log.md
+```
 
 You can also grade an answer from the terminal:
 
@@ -81,6 +90,7 @@ most. Reveal unlocks only after a submit.
 | `app.py` | The Streamlit practice page. |
 | `tutor/sandbox.py` | Runs one user query safely: SELECT only, read-only, timeout, row cap. |
 | `tutor/grader.py` | Compares result sets and builds the diff. Also a CLI. |
+| `tutor/progress.py` | Progress stats and the proof-log export. |
 | `tutor/drill.py` | The repeat-drill queue. |
 | `tutor/attempts.py` | The attempt log and the practice rules. |
 | `tutor/paths.py` | File locations. Set `CODING_TUTOR_DATA_DIR` to move `data/`. |

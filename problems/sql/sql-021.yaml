@@ -1,0 +1,39 @@
+id: sql-021
+track: sql
+topic: ctes/multi-step
+difficulty: medium
+title: Signed, started, live
+prompt: |
+  Build a funnel by plan tier: how many customers signed (every customer in
+  the tier), how many started at least one deployment, and how many have at
+  least one deployment that ever went live (went_live_at is set, even if it
+  later churned).
+
+  Return plan_tier, signed, started and live. Row order doesn't matter.
+tables: [customers, deployments]
+reference: |
+  SELECT c.plan_tier,
+         COUNT(DISTINCT c.customer_id) AS signed,
+         COUNT(DISTINCT d.customer_id) AS started,
+         COUNT(DISTINCT CASE WHEN d.went_live_at IS NOT NULL THEN d.customer_id END) AS live
+  FROM customers AS c
+  LEFT JOIN deployments AS d ON d.customer_id = c.customer_id
+  GROUP BY c.plan_tier
+hints:
+  - Every number in the funnel counts customers, not deployments. A customer with three deployments still counts once.
+  - Keep every customer with a LEFT JOIN, then count DISTINCT customer ids, using a CASE inside COUNT(DISTINCT ...) for the live stage. Separate CTEs per stage joined together work too.
+  - "SELECT c.plan_tier, COUNT(DISTINCT c.customer_id), COUNT(DISTINCT d.customer_id), COUNT(DISTINCT CASE WHEN ___ THEN d.customer_id END) FROM customers c LEFT JOIN deployments d ON ___ GROUP BY c.plan_tier"
+variants:
+  - id: sql-021-v1
+    prompt: |
+      Same funnel, by region (cleaned: upper case, no spaces): signed,
+      started and live customers. Return region, signed, started and live.
+    reference: |
+      SELECT UPPER(TRIM(c.region)) AS region,
+             COUNT(DISTINCT c.customer_id) AS signed,
+             COUNT(DISTINCT d.customer_id) AS started,
+             COUNT(DISTINCT CASE WHEN d.went_live_at IS NOT NULL THEN d.customer_id END) AS live
+      FROM customers AS c
+      LEFT JOIN deployments AS d ON d.customer_id = c.customer_id
+      GROUP BY UPPER(TRIM(c.region))
+tags: [funnel, count-distinct, left-join, case-when]

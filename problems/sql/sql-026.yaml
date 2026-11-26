@@ -1,0 +1,56 @@
+id: sql-026
+track: sql
+topic: dates/retention
+difficulty: hard
+title: May-to-June user retention
+prompt: |
+  For each deployment with any users active in May 2026, how many of those
+  May users were active again in June 2026 on the same deployment? Report
+  retention as a percentage rounded to 1 decimal place. Months run from the
+  1st to the last day, all day.
+
+  Return deployment_id, may_users, retained and retention_pct. Row order
+  doesn't matter.
+tables: [usage_events]
+reference: |
+  WITH may AS (
+      SELECT DISTINCT deployment_id, user_id FROM usage_events
+      WHERE event_ts >= TIMESTAMP '2026-05-01' AND event_ts < TIMESTAMP '2026-06-01'
+  ),
+  june AS (
+      SELECT DISTINCT deployment_id, user_id FROM usage_events
+      WHERE event_ts >= TIMESTAMP '2026-06-01' AND event_ts < TIMESTAMP '2026-07-01'
+  )
+  SELECT m.deployment_id, COUNT(*) AS may_users, COUNT(j.user_id) AS retained,
+         ROUND(100.0 * COUNT(j.user_id) / COUNT(*), 1) AS retention_pct
+  FROM may AS m
+  LEFT JOIN june AS j ON j.deployment_id = m.deployment_id AND j.user_id = m.user_id
+  GROUP BY m.deployment_id
+hints:
+  - Build two lists, May users and June users, each with one row per deployment and user. Then ask which May rows have a June match.
+  - Deduplicate each month first (DISTINCT deployment_id, user_id), then LEFT JOIN May to June on both columns. COUNT(*) is May users, and COUNT(june.user_id) is the ones who came back. Multiply by 100.0 so the division isn't integer division.
+  - "WITH may AS (SELECT DISTINCT deployment_id, user_id FROM usage_events WHERE ___), june AS (...) SELECT m.deployment_id, COUNT(*), COUNT(j.user_id), ROUND(100.0 * ___ / ___, 1) FROM may m LEFT JOIN june j ON ___ AND ___ GROUP BY m.deployment_id"
+variants:
+  - id: sql-026-v1
+    tables: [customers, invoices]
+    prompt: |
+      Billing retention by plan tier: of the customers billed in January 2026
+      (any non-void invoice dated in January), how many were also billed in
+      June 2026? Return plan_tier, jan_customers, retained and retention_pct
+      (rounded to 1 decimal place).
+    reference: |
+      WITH jan AS (
+          SELECT DISTINCT customer_id FROM invoices
+          WHERE status <> 'void' AND invoice_date >= DATE '2026-01-01' AND invoice_date < DATE '2026-02-01'
+      ),
+      jun AS (
+          SELECT DISTINCT customer_id FROM invoices
+          WHERE status <> 'void' AND invoice_date >= DATE '2026-06-01' AND invoice_date < DATE '2026-07-01'
+      )
+      SELECT c.plan_tier, COUNT(*) AS jan_customers, COUNT(jun.customer_id) AS retained,
+             ROUND(100.0 * COUNT(jun.customer_id) / COUNT(*), 1) AS retention_pct
+      FROM jan
+      JOIN customers AS c ON c.customer_id = jan.customer_id
+      LEFT JOIN jun ON jun.customer_id = jan.customer_id
+      GROUP BY c.plan_tier
+tags: [retention, cohort, left-join, cte]

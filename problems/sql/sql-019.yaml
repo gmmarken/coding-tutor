@@ -1,0 +1,35 @@
+id: sql-019
+track: sql
+topic: aggregates/nulls
+difficulty: easy
+title: Seats, with the gaps showing
+prompt: |
+  For each product, report the average number of seats over deployments that
+  have a seat count (round to 1 decimal place), and how many deployments are
+  missing a seat count.
+
+  Return product, avg_seats and missing_seats. Row order doesn't matter.
+tables: [deployments]
+reference: |
+  SELECT product, ROUND(AVG(seats), 1) AS avg_seats,
+         COUNT(*) - COUNT(seats) AS missing_seats
+  FROM deployments
+  GROUP BY product
+hints:
+  - Aggregates treat NULL in a particular way. What does AVG do with a NULL? What do COUNT(*) and COUNT(column) each count?
+  - AVG and COUNT(column) skip NULLs, and COUNT(*) counts every row, so the difference is the number of NULLs. Don't COALESCE seats to 0, because that drags the average down.
+  - "SELECT product, ROUND(AVG(___), 1), COUNT(*) - COUNT(___) FROM deployments GROUP BY product"
+variants:
+  - id: sql-019-v1
+    tables: [customers]
+    prompt: |
+      For each region (cleaned: upper case, no spaces), count customers, how
+      many have an account manager, and how many don't. Return region,
+      customers, managed and unmanaged.
+    reference: |
+      SELECT UPPER(TRIM(region)) AS region, COUNT(*) AS customers,
+             COUNT(account_manager) AS managed,
+             COUNT(*) - COUNT(account_manager) AS unmanaged
+      FROM customers
+      GROUP BY UPPER(TRIM(region))
+tags: [nulls, count, average]

@@ -1,0 +1,47 @@
+id: sql-023
+track: sql
+topic: windows/lead
+difficulty: medium
+title: Longest quiet stretch
+prompt: |
+  For each customer with at least two tickets, find the longest gap in days
+  between one ticket and the customer's next ticket. Measure the gap in
+  calendar days between the dates the two tickets were opened.
+
+  Return customer_id and longest_gap_days. Row order doesn't matter.
+tables: [tickets]
+reference: |
+  WITH ordered AS (
+      SELECT customer_id,
+             CAST(opened_at AS DATE) AS opened,
+             LEAD(CAST(opened_at AS DATE)) OVER (PARTITION BY customer_id
+                                                  ORDER BY opened_at, ticket_id) AS next_opened
+      FROM tickets
+  )
+  SELECT customer_id, MAX(next_opened - opened) AS longest_gap_days
+  FROM ordered
+  WHERE next_opened IS NOT NULL
+  GROUP BY customer_id
+hints:
+  - For each ticket, you need the date of the same customer's next ticket on the same row.
+  - LEAD(x) OVER (PARTITION BY customer_id ORDER BY opened_at) reads the next row's value. Subtracting two DATEs gives days. A customer's last ticket has no next one (NULL), which also drops customers with only one ticket.
+  - "WITH ordered AS (SELECT customer_id, CAST(opened_at AS DATE) AS opened, LEAD(___) OVER (PARTITION BY ___ ORDER BY ___) AS next_opened FROM tickets) SELECT customer_id, MAX(___) FROM ordered WHERE ___ GROUP BY customer_id"
+variants:
+  - id: sql-023-v1
+    tables: [invoices]
+    prompt: |
+      For each customer with at least two payments, find the longest gap in
+      days between consecutive payments. A payment is a paid invoice with a
+      paid_date. Return customer_id and longest_gap_days.
+    reference: |
+      WITH payments AS (
+          SELECT customer_id, paid_date,
+                 LEAD(paid_date) OVER (PARTITION BY customer_id ORDER BY paid_date, invoice_id) AS next_paid
+          FROM invoices
+          WHERE status = 'paid' AND paid_date IS NOT NULL
+      )
+      SELECT customer_id, MAX(next_paid - paid_date) AS longest_gap_days
+      FROM payments
+      WHERE next_paid IS NOT NULL
+      GROUP BY customer_id
+tags: [lead, window, date-diff]

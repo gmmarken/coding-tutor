@@ -152,3 +152,19 @@ def test_clean_variant_solve_clears_the_queue_after_moving_on(app):
     assert any("Correct" in m.value for m in app.success)  # still pinned on the page
     app.button(key="new").click().run()
     assert "Nothing due right now." in app.sidebar.info[0].value
+
+
+def test_progress_view_empty_then_with_numbers(app):
+    app.radio(key="mode").set_value("progress").run()
+    assert not app.exception and "No graded attempts yet" in app.info[0].value
+
+    app.radio(key="mode").set_value("all").run()
+    explained(app)
+    area(app, "sql_").input(RIGHT)
+    app.button(key="submit").click().run()
+    app.radio(key="mode").set_value("progress").run()
+    assert not app.exception
+    metrics = {m.label: m.value for m in app.metric}
+    assert metrics["Clean solves"] == "100%" and metrics["Problems tried"] == "1 / 30"
+    assert metrics["Streak"] == "1 day(s)"
+    assert any("joins/anti-join" in str(df.value) for df in app.dataframe)

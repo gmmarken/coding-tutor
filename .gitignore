@@ -8,3 +8,5 @@ data/
 .env
 .DS_Store
 .claude/
+practice-log*.md
+coding-tutor-log-*.md

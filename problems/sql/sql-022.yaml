@@ -1,0 +1,44 @@
+id: sql-022
+track: sql
+topic: windows/dense-rank
+difficulty: medium
+title: Busiest customers, ties included
+prompt: |
+  Within each plan tier, find the customers with the highest and second-highest
+  ticket counts (only customers with at least one ticket). Ties count: if three
+  customers share the top count, all three are rank 1, and the next count down
+  is rank 2.
+
+  Return plan_tier, customer_id, ticket_count and rank. Row order doesn't matter.
+tables: [customers, tickets]
+reference: |
+  WITH counts AS (
+      SELECT c.plan_tier, c.customer_id, COUNT(*) AS ticket_count
+      FROM customers AS c
+      JOIN tickets AS t ON t.customer_id = c.customer_id
+      GROUP BY c.plan_tier, c.customer_id
+  )
+  SELECT plan_tier, customer_id, ticket_count, rank
+  FROM (SELECT *, DENSE_RANK() OVER (PARTITION BY plan_tier ORDER BY ticket_count DESC) AS rank
+        FROM counts)
+  WHERE rank <= 2
+hints:
+  - ROW_NUMBER gives tied customers different numbers, so some of them would be cut. Which ranking function gives ties the same number?
+  - RANK leaves gaps after a tie (1, 1, 1, 4) and DENSE_RANK doesn't (1, 1, 1, 2). The prompt asks for the second-highest count, so you want no gaps.
+  - "WITH counts AS (...) SELECT * FROM (SELECT *, DENSE_RANK() OVER (PARTITION BY ___ ORDER BY ___ DESC) AS rank FROM counts) WHERE rank <= 2"
+variants:
+  - id: sql-022-v1
+    tables: [deployments]
+    prompt: |
+      For each product, list the deployments with the largest and
+      second-largest seat counts, ties included and no gaps in the ranking.
+      Ignore deployments with no seat count. Return product, deployment_id,
+      seats and rank.
+    reference: |
+      SELECT product, deployment_id, seats, rank
+      FROM (SELECT product, deployment_id, seats,
+                   DENSE_RANK() OVER (PARTITION BY product ORDER BY seats DESC) AS rank
+            FROM deployments
+            WHERE seats IS NOT NULL)
+      WHERE rank <= 2
+tags: [dense-rank, ties, window]

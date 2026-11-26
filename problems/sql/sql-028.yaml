@@ -1,0 +1,45 @@
+id: sql-028
+track: sql
+topic: dedup/entities
+difficulty: medium
+title: Companies entered twice
+prompt: |
+  Sales sometimes creates a customer twice with the name typed slightly
+  differently: different case, or extra spaces at either end. Find every
+  company that appears more than once once names are normalized (lower case,
+  trimmed). Every duplicate here is a pair.
+
+  Return normalized_name, keep_id (the lower customer_id) and duplicate_id
+  (the higher one). Row order doesn't matter.
+tables: [customers]
+reference: |
+  SELECT LOWER(TRIM(company_name)) AS normalized_name,
+         MIN(customer_id) AS keep_id,
+         MAX(customer_id) AS duplicate_id
+  FROM customers
+  GROUP BY LOWER(TRIM(company_name))
+  HAVING COUNT(*) > 1
+hints:
+  - Grouping by company_name as it's stored finds nothing. What has to happen to the name first?
+  - Group by the normalized name, LOWER(TRIM(company_name)), keep the groups with more than one row, and use MIN and MAX to pull out the two ids.
+  - "SELECT LOWER(TRIM(company_name)), MIN(customer_id), MAX(customer_id) FROM customers GROUP BY ___ HAVING ___"
+variants:
+  - id: sql-028-v1
+    tables: [customers, invoices]
+    prompt: |
+      For each duplicated company (same name once lower-cased and trimmed),
+      total the paid revenue across both of its customer_ids: the sum of
+      amount_usd over paid invoices, credit notes included, 0 if none.
+      Return normalized_name and paid_revenue.
+    reference: |
+      WITH dup_ids AS (
+          SELECT customer_id, LOWER(TRIM(company_name)) AS normalized_name
+          FROM customers
+          WHERE LOWER(TRIM(company_name)) IN (
+              SELECT LOWER(TRIM(company_name)) FROM customers GROUP BY 1 HAVING COUNT(*) > 1)
+      )
+      SELECT d.normalized_name, COALESCE(SUM(i.amount_usd), 0) AS paid_revenue
+      FROM dup_ids AS d
+      LEFT JOIN invoices AS i ON i.customer_id = d.customer_id AND i.status = 'paid'
+      GROUP BY d.normalized_name
+tags: [dedup, normalize, entity-resolution]

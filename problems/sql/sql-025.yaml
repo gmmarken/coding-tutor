@@ -1,0 +1,42 @@
+id: sql-025
+track: sql
+topic: windows/first-value
+difficulty: medium
+title: First and last thing each user did
+prompt: |
+  For every user of a Compass deployment, show the event_type of their first
+  event and of their last event, by event_ts. If two events share a
+  timestamp, the lower event_id comes first.
+
+  Return user_id, first_event_type and last_event_type. Row order doesn't matter.
+tables: [deployments, usage_events]
+reference: |
+  SELECT DISTINCT e.user_id,
+         FIRST_VALUE(e.event_type) OVER (PARTITION BY e.user_id ORDER BY e.event_ts, e.event_id)
+             AS first_event_type,
+         FIRST_VALUE(e.event_type) OVER (PARTITION BY e.user_id ORDER BY e.event_ts DESC, e.event_id DESC)
+             AS last_event_type
+  FROM usage_events AS e
+  JOIN deployments AS d ON d.deployment_id = e.deployment_id
+  WHERE d.product = 'Compass'
+hints:
+  - MIN(event_ts) tells you when the first event happened, not what it was. You need a value from the row at one end of each user's history.
+  - FIRST_VALUE(x) OVER (PARTITION BY user_id ORDER BY event_ts, event_id) picks the first one. For the last, order descending. LAST_VALUE needs a full window frame, so ordering descending is the simpler route. Window results repeat on every row, so collapse to one row per user.
+  - "SELECT DISTINCT e.user_id, FIRST_VALUE(e.event_type) OVER (PARTITION BY ___ ORDER BY ___), FIRST_VALUE(e.event_type) OVER (PARTITION BY ___ ORDER BY ___ DESC, ___ DESC) FROM usage_events e JOIN deployments d ON ___ WHERE d.product = 'Compass'"
+variants:
+  - id: sql-025-v1
+    tables: [tickets]
+    prompt: |
+      For each customer, show the priority of their first ticket and of their
+      last ticket by opened_at (lower ticket_id first on a tie). Clean the
+      priority: upper case, no spaces. Return customer_id, first_priority and
+      last_priority.
+    reference: |
+      SELECT DISTINCT customer_id,
+             FIRST_VALUE(UPPER(TRIM(priority))) OVER (PARTITION BY customer_id ORDER BY opened_at, ticket_id)
+                 AS first_priority,
+             FIRST_VALUE(UPPER(TRIM(priority))) OVER (PARTITION BY customer_id
+                                                      ORDER BY opened_at DESC, ticket_id DESC)
+                 AS last_priority
+      FROM tickets
+tags: [first-value, window, latest-per-group]

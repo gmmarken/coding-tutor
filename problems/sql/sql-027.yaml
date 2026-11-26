@@ -1,0 +1,31 @@
+id: sql-027
+track: sql
+topic: dates/data-quality
+difficulty: easy
+title: Tickets that close before they open
+prompt: |
+  Before building a time-to-resolve metric, data engineering wants every
+  ticket whose closed_at is earlier than its opened_at, so they can fix them
+  at the source.
+
+  Return ticket_id, customer_id, opened_at and closed_at. Row order doesn't matter.
+tables: [tickets]
+reference: |
+  SELECT ticket_id, customer_id, opened_at, closed_at
+  FROM tickets
+  WHERE closed_at < opened_at
+hints:
+  - This is a filter that compares two columns of the same row.
+  - Open tickets have a NULL closed_at, and any comparison with NULL is NULL (not true), so they drop out on their own.
+  - "SELECT ticket_id, customer_id, opened_at, closed_at FROM tickets WHERE ___ < ___"
+variants:
+  - id: sql-027-v1
+    tables: [invoices]
+    prompt: |
+      Finance wants every invoice marked paid that has no paid_date. Return
+      invoice_id, customer_id, invoice_date and amount_usd.
+    reference: |
+      SELECT invoice_id, customer_id, invoice_date, amount_usd
+      FROM invoices
+      WHERE status = 'paid' AND paid_date IS NULL
+tags: [data-quality, nulls, filters]

@@ -6,7 +6,7 @@ self-joins), GROUP BY/HAVING, COUNT DISTINCT, CASE WHEN, CTEs and subqueries, wi
 functions, dates and dedup, and reading an unfamiliar schema. Target: easy and medium in
 under 5 minutes, talking through each step.
 
-Step 4 writes 1–15. Step 5 writes 16–30.
+All 30 are written: 1–15 in step 4, 16–30 in step 5.
 
 | # | Topic | Skill | Difficulty | Status |
 |---|---|---|---|---|
@@ -25,18 +25,18 @@ Step 4 writes 1–15. Step 5 writes 16–30.
 | 013 | dedup/business-key | re-ingested events counted once | medium | ✅ |
 | 014 | ctes/compare-to-group | above your tier's average | medium | ✅ |
 | 015 | joins/fan-out | pre-aggregate before joining | medium | ✅ |
-| 016 | joins/full-outer | customers vs billing reconciliation | medium | |
-| 017 | joins/multi-table | three-table join with a filter on the middle table | easy | |
-| 018 | aggregates/share | percentage of total | medium | |
-| 019 | aggregates/nulls | AVG vs COALESCE, COUNT(*) vs COUNT(col) | easy | |
-| 020 | subqueries/in-vs-exists | NOT IN with NULLs trap | medium | |
-| 021 | ctes/multi-step | funnel: signed → started → live | medium | |
-| 022 | windows/dense-rank | ties handled explicitly | medium | |
-| 023 | windows/lead | gap to the next event | medium | |
-| 024 | windows/moving-average | 3-month moving average | medium | |
-| 025 | windows/first-value | first and last activity per user | medium | |
-| 026 | dates/retention | users active in both months | hard | |
-| 027 | dates/data-quality | rows that break time order (closed before opened) | easy | |
-| 028 | dedup/entities | duplicate companies (case/whitespace) | medium | |
-| 029 | joins/date-bounds | events before go-live | medium | |
-| 030 | mixed/client-question | open-ended: "which accounts are at risk?" with a defined rule | hard | |
+| 016 | joins/full-outer | CRM vs deployments reconciliation | medium | ✅ |
+| 017 | joins/multi-table | three-table join with a filter on the middle table | easy | ✅ |
+| 018 | aggregates/share | percentage of total | medium | ✅ |
+| 019 | aggregates/nulls | AVG vs COALESCE, COUNT(*) vs COUNT(col) | easy | ✅ |
+| 020 | subqueries/in-vs-exists | NOT IN with NULLs trap | medium | ✅ |
+| 021 | ctes/multi-step | funnel: signed → started → live | medium | ✅ |
+| 022 | windows/dense-rank | ties handled explicitly | medium | ✅ |
+| 023 | windows/lead | gap to the next event | medium | ✅ |
+| 024 | windows/moving-average | 3-month moving average | medium | ✅ |
+| 025 | windows/first-value | first and last activity per user | medium | ✅ |
+| 026 | dates/retention | users active in both months | hard | ✅ |
+| 027 | dates/data-quality | rows that break time order (closed before opened) | easy | ✅ |
+| 028 | dedup/entities | duplicate companies (case/whitespace) | medium | ✅ |
+| 029 | joins/date-bounds | events before go-live | medium | ✅ |
+| 030 | mixed/client-question | open-ended: "which accounts are at risk?" with a defined rule | hard | ✅ |

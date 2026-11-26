@@ -13,7 +13,7 @@ from datetime import date, datetime
 import pandas as pd
 import streamlit as st
 
-from tutor import datagen, paths
+from tutor import datagen, paths, progress
 from tutor.attempts import MIN_EXPLAIN_WORDS, AttemptLog, RuleError
 from tutor.drill import TARGET_SECONDS, DrillItem, build_queue, due_now
 from tutor.grader import grade_problem
@@ -81,10 +81,71 @@ if pinned:
     due = [pinned, *(i for i in due if i.problem_id != pinned.problem_id)]
 queued_ids = {i.problem_id for i in queue}
 
+MODES = {"all": "All problems", "drill": f"Drill queue ({len(due)} due)", "progress": "Progress"}
+
+
+def show_progress() -> None:
+    today = date.today()
+    prog = progress.compute(problems, history, today)
+    o = prog.overall
+    st.title("Progress")
+    if not o.attempts:
+        st.info("No graded attempts yet. Submit an answer to a problem and your numbers start here.")
+        return
+
+    def pct(g, n):
+        v = g.pct(n)
+        return "–" if v is None else f"{v:g}%"
+
+    c = st.columns(4)
+    c[0].metric("Clean solves", pct(o, o.clean),
+                help="Right on the first submit, no hints, no reveal, under 5:00.")
+    c[1].metric("Right on first submit", pct(o, o.first_try))
+    c[2].metric("Solved under 5:00", pct(o, o.under_target))
+    c[3].metric("Median solve time", progress.clock(o.median_seconds))
+    c = st.columns(4)
+    c[0].metric("Problems tried", f"{prog.problems_tried} / {prog.problems_total}")
+    c[1].metric("Solved cleanly once", f"{prog.problems_clean} / {prog.problems_total}")
+    c[2].metric("Streak", f"{prog.current_streak} day(s)", help=f"Longest: {prog.longest_streak}")
+    c[3].metric("Drill queue", f"{prog.queue_due} due", help=f"{prog.queue_size} in the queue")
+    st.caption(f"{o.attempts} graded attempt(s) over {prog.days_practiced} day(s) · "
+               f"{o.hints} hint(s) used · {o.reveals} answer(s) revealed")
+
+    def table(groups, label):
+        return pd.DataFrame([{label: g.name, "Attempts": g.attempts, "First submit": pct(g, g.first_try),
+                              "Clean": pct(g, g.clean), "Under 5:00": pct(g, g.under_target),
+                              "Median time": progress.clock(g.median_seconds), "Hints": g.hints,
+                              "Reveals": g.reveals} for g in groups])
+
+    weak = progress.weakest(prog)
+    if weak:
+        st.warning("Weakest topics (clean rate, 2+ attempts): "
+                   + ", ".join(f"{g.name} ({pct(g, g.clean)})" for g in weak))
+    st.subheader("By topic")
+    st.dataframe(table(prog.by_topic, "Topic"), hide_index=True, width="stretch")
+    st.subheader("By difficulty")
+    st.dataframe(table(prog.by_difficulty, "Difficulty"), hide_index=True, width="stretch")
+
+    st.subheader("Proof log")
+    log_md = progress.proof_log(prog, today)
+    st.download_button("Download proof log (.md)", log_md, key="download_log",
+                       file_name=f"coding-tutor-log-{today.isoformat()}.md", mime="text/markdown")
+    with st.expander("Preview"):
+        st.markdown(log_md)
+
+
 with st.sidebar:
-    mode = st.radio("Mode", ["all", "drill"], key="mode", label_visibility="collapsed",
-                    format_func=lambda m: "All problems" if m == "all" else f"Drill queue ({len(due)} due)")
+    mode = st.radio("Mode", list(MODES), key="mode", label_visibility="collapsed",
+                    format_func=MODES.get)
     drilling = mode == "drill"
+    if mode == "progress":
+        st.caption("Counts graded attempts only. Nothing here leaves your laptop unless you "
+                   "download the proof log.")
+if mode == "progress":
+    show_progress()
+    st.stop()
+
+with st.sidebar:
     if not drilling:
         st.caption(f"{len(solved_ids & set(by_id))} of {len(problems)} solved at least once · "
                    "🔁 = in the drill queue")

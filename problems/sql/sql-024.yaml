@@ -1,0 +1,58 @@
+id: sql-024
+track: sql
+topic: windows/moving-average
+difficulty: medium
+title: Three-month moving average
+prompt: |
+  Support wants a smoothed view of ticket volume. For each month of 2025,
+  show tickets opened that month and the 3-month moving average: the average
+  of that month and the two before it, rounded to 1 decimal place. January's
+  average uses November and December 2024.
+
+  Return month (first day of the month, as a date), tickets and moving_avg,
+  oldest month first.
+tables: [tickets]
+reference: |
+  WITH monthly AS (
+      SELECT CAST(date_trunc('month', opened_at) AS DATE) AS month, COUNT(*) AS tickets
+      FROM tickets
+      WHERE opened_at >= TIMESTAMP '2024-11-01' AND opened_at < TIMESTAMP '2026-01-01'
+      GROUP BY 1
+  )
+  SELECT month, tickets, moving_avg
+  FROM (SELECT month, tickets,
+               ROUND(AVG(tickets) OVER (ORDER BY month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 1)
+                   AS moving_avg
+        FROM monthly)
+  WHERE month >= DATE '2025-01-01'
+  ORDER BY month
+order_matters: true
+hints:
+  - Get one count per month first. Then each month needs to see itself and the two months before it.
+  - AVG(x) OVER (ORDER BY month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) is a 3-row moving average. As with LAG, let the window see November and December 2024, and filter them out afterwards.
+  - "WITH monthly AS (... WHERE opened_at >= '2024-11-01' ...) SELECT * FROM (SELECT month, tickets, ROUND(AVG(tickets) OVER (ORDER BY month ROWS BETWEEN ___ AND ___), 1) FROM monthly) WHERE ___ ORDER BY month"
+variants:
+  - id: sql-024-v1
+    tables: [invoices]
+    prompt: |
+      For each invoice month from January to June 2026, show net billings
+      (non-void invoices, credit notes included) and the 3-month moving
+      average (that month and the two before, so January uses November and
+      December 2025), rounded to 2 decimal places. Return month (first day,
+      as a date), billed and moving_avg, oldest month first.
+    reference: |
+      WITH monthly AS (
+          SELECT CAST(date_trunc('month', invoice_date) AS DATE) AS month, SUM(amount_usd) AS billed
+          FROM invoices
+          WHERE status <> 'void'
+            AND invoice_date >= DATE '2025-11-01' AND invoice_date < DATE '2026-07-01'
+          GROUP BY 1
+      )
+      SELECT month, billed, moving_avg
+      FROM (SELECT month, billed,
+                   ROUND(AVG(billed) OVER (ORDER BY month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW), 2)
+                       AS moving_avg
+            FROM monthly)
+      WHERE month >= DATE '2026-01-01'
+      ORDER BY month
+tags: [moving-average, window-frame, cte]

@@ -1,0 +1,29 @@
+id: sql-020
+track: sql
+topic: subqueries/in-vs-exists
+difficulty: medium
+title: Deployments nobody has complained about
+prompt: |
+  Find every deployment that no ticket has ever been filed against
+  (tickets.deployment_id). Return deployment_id and customer_id. Row order
+  doesn't matter.
+tables: [deployments, tickets]
+reference: |
+  SELECT d.deployment_id, d.customer_id
+  FROM deployments AS d
+  WHERE NOT EXISTS (SELECT 1 FROM tickets AS t WHERE t.deployment_id = d.deployment_id)
+hints:
+  - Many tickets have no deployment_id. Run your query and check whether the row count makes sense.
+  - "x NOT IN (list) is NULL, not true, as soon as the list contains a NULL, so NOT IN over tickets.deployment_id returns nothing. Use NOT EXISTS, or filter the NULLs out of the subquery."
+  - "SELECT d.deployment_id, d.customer_id FROM deployments d WHERE NOT EXISTS (SELECT 1 FROM tickets t WHERE ___)"
+variants:
+  - id: sql-020-v1
+    tables: [customers]
+    prompt: |
+      Find every customer that isn't the parent of any other customer (no row
+      has them as parent_customer_id). Return customer_id and company_name.
+    reference: |
+      SELECT c.customer_id, c.company_name
+      FROM customers AS c
+      WHERE NOT EXISTS (SELECT 1 FROM customers AS s WHERE s.parent_customer_id = c.customer_id)
+tags: [not-exists, not-in, nulls]
