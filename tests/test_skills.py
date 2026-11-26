@@ -58,7 +58,7 @@ def test_bad_maps_are_rejected(tmp_path):
 
 def test_new_learning_then_rungs():
     s = state("sql-aggregates", [])
-    assert (s.level, s.label, s.target, s.max_level) == (0, "New", "easy", 3)
+    assert (s.level, s.label, s.target, s.max_level) == (0, "New", "easy", 4)  # easy, medium, hard
 
     s = state("sql-aggregates", [att("sql-002", clean=False, hints=2)])  # solved with help
     assert (s.level, s.label, s.target) == (1, "Learning", "easy")
@@ -70,7 +70,11 @@ def test_new_learning_then_rungs():
     assert (s.level, s.label, s.target, s.next_step) == (2, "Easy ✓", "medium", "next: medium")
 
     s = state("sql-aggregates", [att("sql-002"), att("sql-005"), att("sql-018"), att("sql-021", "sql-021-v1")])
-    assert (s.level, s.label, s.maxed, s.target) == (3, "Medium ✓", True, None)
+    assert (s.level, s.label, s.maxed, s.target) == (3, "Medium ✓", False, "hard")
+
+    s = state("sql-aggregates", [att("sql-002"), att("sql-005"), att("sql-018"), att("sql-021", "sql-021-v1"),
+                                 att("sql-035"), att("sql-035", "sql-035-v1")])
+    assert (s.level, s.label, s.maxed, s.target) == (4, "Hard ✓", True, None)
 
 
 def test_rungs_pass_bottom_up_only():
@@ -91,7 +95,7 @@ def test_single_version_rung_passes_with_what_exists():
     s = state("c-explaining", [att("concept-010")])  # 1 problem, 1 variant: needs 2 versions
     assert s.passed == 0
     s = state("c-explaining", [att("concept-010"), att("concept-010", "concept-010-v1")])
-    assert s.maxed and s.label == "Easy ✓"
+    assert s.passed == 1 and s.label == "Easy ✓" and s.target == "medium" and not s.maxed
 
 
 # --- the Today session ---------------------------------------------------------------------
@@ -144,3 +148,17 @@ def test_due_reviews_come_first():
 
 def test_skill_states_cover_all_skills():
     assert [st.skill.id for st in skill_states(S, P, [])] == [s.id for s in S]
+
+
+def test_ladders_never_start_above_where_you_are():
+    """No skill should drop you in over your head: a skill starts at easy unless it follows
+    a prerequisite skill (whose own rungs cover the easier ground), and every skill but the
+    deliberately easy-only 'joins, the basics' has room to grow past its first rung."""
+    for s in S:
+        ladder = skill_state(s, BY_ID, []).ladder
+        if not s.requires:
+            assert ladder[0] == "easy", f"{s.id} starts at {ladder[0]} with no prerequisite"
+        if s.id != "sql-joins-basics":
+            assert len(ladder) >= 2, f"{s.id} has only {ladder}"
+    windows = skill_state(SK["sql-windows"], BY_ID, []).ladder
+    assert windows == ("easy", "medium", "hard")

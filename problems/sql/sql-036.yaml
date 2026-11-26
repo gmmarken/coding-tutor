@@ -1,0 +1,78 @@
+id: sql-036
+track: sql
+topic: joins/account-summary
+difficulty: hard
+title: One row per billed account
+prompt: |
+  Build an account summary for every customer billed in June 2026 (any non-void
+  invoice dated in June). For each one, show:
+
+  - june_billed: the sum of their non-void June invoices (credit notes included)
+  - q2_urgent_tickets: tickets opened in Q2 2026 (April 1 to June 30, all day)
+    with priority P1 or P2 (priority is hand-typed, so clean it); 0 if none
+  - live_prod_deployments: deployments with status 'live' and environment
+    'prod'; 0 if none
+
+  Return customer_id, june_billed, q2_urgent_tickets and live_prod_deployments.
+  Row order doesn't matter.
+tables: [deployments, invoices, tickets]
+reference: |
+  WITH june AS (
+      SELECT customer_id, SUM(amount_usd) AS june_billed
+      FROM invoices
+      WHERE status <> 'void' AND invoice_date >= DATE '2026-06-01' AND invoice_date < DATE '2026-07-01'
+      GROUP BY customer_id
+  ),
+  urgent AS (
+      SELECT customer_id, COUNT(*) AS n
+      FROM tickets
+      WHERE UPPER(TRIM(priority)) IN ('P1', 'P2')
+        AND opened_at >= TIMESTAMP '2026-04-01' AND opened_at < TIMESTAMP '2026-07-01'
+      GROUP BY customer_id
+  ),
+  live AS (
+      SELECT customer_id, COUNT(*) AS n
+      FROM deployments
+      WHERE status = 'live' AND environment = 'prod'
+      GROUP BY customer_id
+  )
+  SELECT j.customer_id, j.june_billed,
+         COALESCE(u.n, 0) AS q2_urgent_tickets,
+         COALESCE(l.n, 0) AS live_prod_deployments
+  FROM june AS j
+  LEFT JOIN urgent AS u ON u.customer_id = j.customer_id
+  LEFT JOIN live AS l ON l.customer_id = j.customer_id
+hints:
+  - Three facts from three tables, each "many per customer". What happens if you join all three raw tables to each other?
+  - Summarise each table to one row per customer in its own CTE, then start from the June billing list and LEFT JOIN the other two, so customers with no tickets or deployments stay. COALESCE turns their missing counts into 0.
+  - "WITH june AS (... GROUP BY customer_id), urgent AS (... GROUP BY customer_id), live AS (... GROUP BY customer_id) SELECT j.customer_id, j.june_billed, COALESCE(u.n, 0), COALESCE(l.n, 0) FROM june j LEFT JOIN urgent u ON ___ LEFT JOIN live l ON ___"
+variants:
+  - id: sql-036-v1
+    tables: [deployments, tickets, usage_events]
+    prompt: |
+      Build a product summary with one row per product: deployments (all of
+      them), may_events (usage events in May 2026, all day, raw rows) and
+      open_tickets (tickets with status 'open' filed against that product's
+      deployments). Use 0 where there are none. Return product, deployments,
+      may_events and open_tickets.
+    reference: |
+      WITH deps AS (
+          SELECT product, COUNT(*) AS deployments FROM deployments GROUP BY product
+      ),
+      may AS (
+          SELECT d.product, COUNT(*) AS n
+          FROM usage_events AS e JOIN deployments AS d ON d.deployment_id = e.deployment_id
+          WHERE e.event_ts >= TIMESTAMP '2026-05-01' AND e.event_ts < TIMESTAMP '2026-06-01'
+          GROUP BY d.product
+      ),
+      open_t AS (
+          SELECT d.product, COUNT(*) AS n
+          FROM tickets AS t JOIN deployments AS d ON d.deployment_id = t.deployment_id
+          WHERE t.status = 'open'
+          GROUP BY d.product
+      )
+      SELECT p.product, p.deployments, COALESCE(m.n, 0) AS may_events, COALESCE(o.n, 0) AS open_tickets
+      FROM deps AS p
+      LEFT JOIN may AS m ON m.product = p.product
+      LEFT JOIN open_t AS o ON o.product = p.product
+tags: [fan-out, pre-aggregate, left-join, coalesce, cte]

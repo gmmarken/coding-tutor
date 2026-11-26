@@ -1,0 +1,36 @@
+id: concept-013
+track: concept
+topic: concepts/two-way-sync
+difficulty: hard
+title: A two-way sync without chaos
+prompt: |
+  "The customer wants our platform and their ticketing system kept in sync in
+  both directions: agents can edit the same ticket in either system. How would
+  you design it, and what goes wrong with two-way syncs?"
+rubric:
+  - "Ownership: decide which system owns each field (or the whole record) instead of letting both win"
+  - "Change detection: webhooks for speed plus a periodic reconciliation poll to catch missed events"
+  - "Conflicts: a clear rule when both sides change the same field, such as field ownership, last-write-wins with timestamps or versions, or flagging for a human"
+  - "Echo loops: a change synced from A to B must not be synced back to A as 'new'. Tag the origin or compare versions, and keep writes idempotent"
+  - "Operations: an ID mapping table, retries with backoff, an audit trail, and monitoring of drift between the two systems"
+answer: |
+  The first design decision is ownership: for each field, which system is the source of truth.
+  Status might belong to their ticketing system and our AI summary to us. Fields both sides can
+  edit need an explicit conflict rule: last write wins on timestamps or version numbers, or flag
+  it for a person when the stakes are high. For change detection I'd use webhooks for speed and a
+  periodic reconciliation poll to catch anything missed. The classic two-way failure is the echo
+  loop: we write a change to B, B's webhook tells us something changed, and we write it back to
+  A, forever. To prevent it, tag every write with its origin or a version, ignore changes that
+  came from us, and make writes idempotent. Underneath sit an ID mapping table, retries with
+  backoff, an audit trail, and a drift report that compares the two systems daily.
+hints:
+  - A one-way sync has one source of truth. What has to be decided once data can flow both ways?
+  - "Work through ownership (per field), detection (webhooks plus a reconciliation poll), conflicts (a rule when both change the same field), loops (stop your own writes coming back as new changes), and operations (ID mapping, retries, audit, drift monitoring)."
+  - "Outline: 1) field ownership / source of truth 2) webhooks + reconciliation poll 3) conflict rule: versions, last-write-wins or human review 4) echo loops: tag origin, idempotent writes 5) ID map, retries, audit trail, drift monitoring"
+variants:
+  - id: concept-013-v1
+    prompt: |
+      "After launching a two-way sync, the customer sees tickets flip back and
+      forth between two statuses every few minutes. What's happening, and how do
+      you fix it?"
+tags: [integration, two-way-sync, conflicts, idempotency]

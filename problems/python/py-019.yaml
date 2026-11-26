@@ -1,0 +1,78 @@
+id: py-019
+track: python
+topic: debugging/aggregation
+difficulty: hard
+title: Fix the top-customers report
+prompt: |
+  `top_customers(invoices, n)` should return the names of the n customers with
+  the highest total amount over invoices that aren't void, highest first, with
+  ties broken alphabetically by name. Each invoice is a dict with "customer",
+  "amount" and "status". The report is wrong in several ways.
+
+  In your approach, name every bug you find and why it's wrong, then fix them.
+function: top_customers
+starter: |
+  def top_customers(invoices, n=3):
+      totals = {}
+      for inv in invoices:
+          if inv["status"] == "void":
+              continue
+          totals[inv["customer"]] = inv["amount"]
+      ranked = sorted(totals.items(), key=lambda kv: kv[1])
+      return [name for name, _ in ranked[:n]]
+solution: |
+  def top_customers(invoices, n=3):
+      totals = {}
+      for inv in invoices:
+          if inv["status"] == "void":
+              continue
+          totals[inv["customer"]] = totals.get(inv["customer"], 0) + inv["amount"]
+      ranked = sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))
+      return [name for name, _ in ranked[:n]]
+tests:
+  - args:
+      - [{customer: acme, amount: 100, status: paid}, {customer: acme, amount: 50, status: paid}, {customer: beta, amount: 120, status: paid}, {customer: cobalt, amount: 500, status: void}]
+      - 2
+    expected: [acme, beta]
+  - args:
+      - [{customer: zed, amount: 10, status: open}, {customer: amy, amount: 10, status: paid}, {customer: bob, amount: 5, status: paid}]
+      - 2
+    expected: [amy, zed]
+  - {args: [[], 3], expected: []}
+hints:
+  - "Run test 1 by hand. What total does acme end up with, and in what order does sorted() put the customers?"
+  - "There are three bugs: the loop overwrites each customer's total instead of adding to it; the sort is ascending, so the smallest come first; and ties aren't broken by name. A key of (-total, name) fixes both ordering problems."
+  - |
+    totals[inv["customer"]] = totals.get(___, 0) + inv["amount"]
+    ranked = sorted(totals.items(), key=lambda kv: (___, ___))
+variants:
+  - id: py-019-v1
+    prompt: |
+      `latest_by_customer(records)` should return a dict mapping each customer
+      to the date of their most recent record. Dates are "M/D/YYYY" strings. The
+      code below gives wrong dates for some customers. In your approach, explain
+      why, then fix it.
+    function: latest_by_customer
+    starter: |
+      def latest_by_customer(records):
+          latest = {}
+          for r in records:
+              c, d = r["customer"], r["date"]
+              if c not in latest or d > latest[c]:
+                  latest[c] = d
+          return latest
+    solution: |
+      from datetime import datetime
+
+      def latest_by_customer(records):
+          latest = {}
+          for r in records:
+              c, d = r["customer"], r["date"]
+              parsed = datetime.strptime(d, "%m/%d/%Y")
+              if c not in latest or parsed > latest[c][0]:
+                  latest[c] = (parsed, d)
+          return {c: d for c, (_, d) in latest.items()}
+    tests:
+      - args: [[{customer: a, date: "9/30/2026"}, {customer: a, date: "10/1/2026"}, {customer: b, date: "1/5/2025"}, {customer: b, date: "12/1/2024"}]]
+        expected: {a: "10/1/2026", b: "1/5/2025"}
+tags: [debugging, aggregation, sorting, tie-breaking]

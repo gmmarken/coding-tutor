@@ -1,0 +1,35 @@
+id: concept-011
+track: concept
+topic: concepts/tokens
+difficulty: easy
+title: What's a token, and why does it set the bill?
+prompt: |
+  "A customer's finance lead asks why their AI costs go up when prompts get
+  longer, even though the number of requests is the same. Explain tokens and
+  how LLM pricing works."
+rubric:
+  - "Defines a token: a chunk of text the model reads and writes, often part of a word, roughly three-quarters of an English word on average"
+  - "Pricing is per token, with input (what you send) and output (what comes back) billed separately, and output usually costs more"
+  - "Longer prompts, more context or documents, and longer answers all mean more tokens, so cost scales with them, not with the number of requests"
+  - "Ties it to their case: same requests but longer prompts means more input tokens per request, so the bill grows"
+  - "Names a lever: trim what's sent, cache repeated prompt parts, cap or shorten answers, or use a cheaper setting for simple steps"
+answer: |
+  A model doesn't read words, it reads tokens: small chunks of text, often a piece of a word.
+  As a rough rule, a token is about three-quarters of an English word. Pricing is per token, in
+  two parts: input tokens, everything we send (instructions, context, documents, the question),
+  and output tokens, everything the model writes back. Output usually costs more per token. So
+  the bill tracks how much text goes in and out, not how many requests you make. That's why
+  your costs rose: the requests stayed the same, but each prompt now carries more context, so
+  every request has more input tokens. The fixes follow from that: send only the context a
+  request needs, cache the parts of prompts that repeat, keep answers as short as the task
+  allows, and use a cheaper model for simple steps.
+hints:
+  - Start with what the model actually reads, then say what you pay for.
+  - Split the bill into input tokens and output tokens, explain why the length of the prompt matters more than the number of requests, and finish with what they can change.
+  - "Outline: 1) token = chunk of text, ~3/4 word 2) billed per input and output token 3) cost scales with text, not requests 4) their prompts grew 5) levers: trim, cache, shorter output, cheaper model"
+variants:
+  - id: concept-011-v1
+    prompt: |
+      "Why does an LLM sometimes cut off mid-answer, and how is that related to
+      cost?" Explain to a non-technical project manager.
+tags: [tokens, pricing, llm, cost]

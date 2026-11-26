@@ -1,0 +1,47 @@
+id: sql-035
+track: sql
+topic: aggregates/percentiles
+difficulty: hard
+title: How fast does each tier pay?
+prompt: |
+  Finance wants days-to-pay by plan tier. Days-to-pay is paid_date minus
+  invoice_date, for paid invoices that have a paid_date, excluding credit notes
+  (amount_usd below zero). For each tier report:
+
+  - median_days: the median days-to-pay
+  - p90_days: the 90th percentile, interpolated (quantile_cont / percentile_cont)
+  - pct_within_30: the share of invoices paid within 30 days, as a percentage
+
+  Round all three to 1 decimal place. Return plan_tier, median_days, p90_days
+  and pct_within_30. Row order doesn't matter.
+tables: [customers, invoices]
+reference: |
+  SELECT c.plan_tier,
+         ROUND(MEDIAN(i.paid_date - i.invoice_date), 1) AS median_days,
+         ROUND(QUANTILE_CONT(i.paid_date - i.invoice_date, 0.9), 1) AS p90_days,
+         ROUND(100.0 * AVG(CASE WHEN i.paid_date - i.invoice_date <= 30 THEN 1 ELSE 0 END), 1) AS pct_within_30
+  FROM invoices AS i
+  JOIN customers AS c ON c.customer_id = i.customer_id
+  WHERE i.status = 'paid' AND i.paid_date IS NOT NULL AND i.amount_usd >= 0
+  GROUP BY c.plan_tier
+hints:
+  - Three numbers, one row per tier. Get the filter right first; which invoices belong in the population at all?
+  - "DuckDB has MEDIAN(x) and QUANTILE_CONT(x, 0.9) (or PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY x)). A share is the average of a 0/1 flag: AVG(CASE WHEN ... THEN 1 ELSE 0 END), times 100."
+  - "SELECT c.plan_tier, ROUND(MEDIAN(d), 1), ROUND(QUANTILE_CONT(d, 0.9), 1), ROUND(100.0 * AVG(CASE WHEN d <= 30 THEN 1 ELSE 0 END), 1) FROM (... d = paid_date - invoice_date, filtered ...) GROUP BY plan_tier"
+variants:
+  - id: sql-035-v1
+    tables: [deployments]
+    prompt: |
+      For each product, report the median and the interpolated 90th percentile
+      of seats (ignore deployments with no seat count), and the share of those
+      deployments with 100 or more seats as a percentage. Round all three to 1
+      decimal place. Return product, median_seats, p90_seats and pct_100_plus.
+    reference: |
+      SELECT product,
+             ROUND(MEDIAN(seats), 1) AS median_seats,
+             ROUND(QUANTILE_CONT(seats, 0.9), 1) AS p90_seats,
+             ROUND(100.0 * AVG(CASE WHEN seats >= 100 THEN 1 ELSE 0 END), 1) AS pct_100_plus
+      FROM deployments
+      WHERE seats IS NOT NULL
+      GROUP BY product
+tags: [percentiles, median, conditional-aggregation, data-cleaning]

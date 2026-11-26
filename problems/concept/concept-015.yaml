@@ -1,0 +1,35 @@
+id: concept-015
+track: concept
+topic: concepts/tenant-isolation
+difficulty: hard
+title: Proving one customer's data can't leak to another
+prompt: |
+  "The customer's legal team asks: our AI agent serves many companies. How do
+  you know it can't show one company's data to another? Walk them through it."
+rubric:
+  - "Isolation happens before the model: retrieval and tools filter by tenant using access controls, so other tenants' data never reaches the prompt"
+  - "Scoped credentials: each tenant's agent uses credentials that can only reach that tenant's data, so even a bad request fails"
+  - "No shared memory across tenants: conversation history, caches and fine-tuning or training data are kept per tenant"
+  - "Output checks and logging: detect sensitive data in responses, and log what was retrieved and shown, per tenant"
+  - "Testing and evidence: red-team tests that try cross-tenant access, regular audits, and an incident plan, shared with legal as documentation"
+answer: |
+  The key point is that we don't rely on the model to keep data apart: the system makes it
+  impossible for another tenant's data to reach the model at all. Every retrieval query and tool
+  call is filtered by tenant before anything goes into the prompt, and each tenant's agent uses
+  credentials that can only read that tenant's data, so even a malicious or confused request
+  fails at the database. Nothing is shared across tenants: conversation history, caches, and
+  any fine-tuning or evaluation data are kept separate. On top of that, we scan responses for
+  sensitive data and log what was retrieved and shown for every request, per tenant. Finally,
+  evidence: we run red-team tests that actively try cross-tenant access, audit regularly, and
+  have an incident plan, and we can share that documentation with legal.
+hints:
+  - Should the protection depend on the model following instructions? Where else can you put it?
+  - "Go layer by layer: what can reach the prompt (tenant-filtered retrieval and tools), what credentials can reach (scoped per tenant), what's shared (memory, caches, training data), what's checked and logged, and how you prove it (tests, audits)."
+  - "Outline: 1) tenant filter before the model 2) per-tenant scoped credentials 3) no shared memory/caches/training data 4) output scanning + per-tenant logs 5) red-team tests, audits, incident plan, documentation"
+variants:
+  - id: concept-015-v1
+    prompt: |
+      "An engineer proposes adding 'never reveal other customers' data' to the
+      system prompt as the main safeguard. Explain to them why that isn't
+      enough and what to do instead."
+tags: [security, multi-tenant, guardrails, compliance]

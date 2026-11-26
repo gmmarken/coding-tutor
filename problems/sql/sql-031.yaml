@@ -1,0 +1,30 @@
+id: sql-031
+track: sql
+topic: windows/partition-basics
+difficulty: easy
+title: Each deployment next to its product's average
+prompt: |
+  Show every deployment with its seat count and, on the same row, the average
+  seat count for its product (over deployments that have a seat count), rounded
+  to 1 decimal place. Keep every deployment, including ones with no seat count.
+
+  Return deployment_id, product, seats and product_avg_seats. Row order doesn't matter.
+tables: [deployments]
+reference: |
+  SELECT deployment_id, product, seats,
+         ROUND(AVG(seats) OVER (PARTITION BY product), 1) AS product_avg_seats
+  FROM deployments
+hints:
+  - GROUP BY product would collapse the deployments into one row per product, but you need every deployment to stay.
+  - A window function, AVG(seats) OVER (PARTITION BY product), puts the group's average on every row without collapsing anything. AVG skips NULL seats by itself.
+  - "SELECT deployment_id, product, seats, ROUND(AVG(seats) OVER (PARTITION BY ___), 1) AS product_avg_seats FROM deployments"
+variants:
+  - id: sql-031-v1
+    tables: [tickets]
+    prompt: |
+      Show every ticket with, on the same row, the total number of tickets its
+      customer has opened. Return ticket_id, customer_id and customer_tickets.
+    reference: |
+      SELECT ticket_id, customer_id, COUNT(*) OVER (PARTITION BY customer_id) AS customer_tickets
+      FROM tickets
+tags: [window, partition-by, average]

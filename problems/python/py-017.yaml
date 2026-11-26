@@ -1,0 +1,87 @@
+id: py-017
+track: python
+topic: fundamentals/parsing-records
+difficulty: hard
+title: Summarise a raw activity log
+prompt: |
+  Write `summarise_log(lines)`. Each line looks like
+  "2026-06-01T10:00:00 user=ana action=login" (timestamp, then key=value pairs in
+  any order). Return a dict mapping each user to a dict with:
+  "count" (their number of valid lines), "first" and "last" (their earliest and
+  latest timestamp strings), and "actions" (the sorted list of distinct actions).
+
+  Skip any line that is blank, has fewer than 3 parts, or is missing user= or
+  action=. Lines are not in time order.
+function: summarise_log
+starter: |
+  def summarise_log(lines):
+      ...
+solution: |
+  def summarise_log(lines):
+      out = {}
+      for line in lines:
+          parts = line.split()
+          if len(parts) < 3:
+              continue
+          ts, fields = parts[0], dict(p.split("=", 1) for p in parts[1:] if "=" in p)
+          if "user" not in fields or "action" not in fields:
+              continue
+          u = out.setdefault(fields["user"], {"count": 0, "first": ts, "last": ts, "actions": set()})
+          u["count"] += 1
+          u["first"] = min(u["first"], ts)
+          u["last"] = max(u["last"], ts)
+          u["actions"].add(fields["action"])
+      return {user: {**info, "actions": sorted(info["actions"])} for user, info in out.items()}
+tests:
+  - args:
+      - ["2026-06-01T10:00:00 user=ana action=login", "2026-06-01T09:00:00 action=query user=ana", "2026-06-02T08:00:00 user=bo action=login"]
+    expected:
+      ana: {count: 2, first: "2026-06-01T09:00:00", last: "2026-06-01T10:00:00", actions: [login, query]}
+      bo: {count: 1, first: "2026-06-02T08:00:00", last: "2026-06-02T08:00:00", actions: [login]}
+  - args: [["", "garbage", "2026-06-01T10:00:00 user=ana", "2026-06-01T10:00:00 action=login x=1"]]
+    expected: {}
+  - args: [["2026-06-01T10:00:00 user=ana action=login extra=yes", "2026-06-01T11:00:00 user=ana action=login"]]
+    expected:
+      ana: {count: 2, first: "2026-06-01T10:00:00", last: "2026-06-01T11:00:00", actions: [login]}
+hints:
+  - "Plan it in three parts: parse one line into (timestamp, fields), decide whether it's valid, then update that user's running summary."
+  - "Split on whitespace; the first part is the timestamp, and the rest become a dict via p.split('=', 1). ISO timestamp strings compare correctly with min/max. Collect actions in a set, then sort at the end."
+  - |
+    def summarise_log(lines):
+        out = {}
+        for line in lines:
+            parts = line.split()
+            if ___:
+                continue
+            ts, fields = parts[0], dict(p.split("=", 1) for p in parts[1:] if "=" in p)
+            if ___:
+                continue
+            u = out.setdefault(fields["user"], {"count": 0, "first": ts, "last": ts, "actions": set()})
+            ...
+        return {user: {**info, "actions": sorted(info["actions"])} for user, info in out.items()}
+variants:
+  - id: py-017-v1
+    prompt: |
+      Write `net_by_month(rows)`. Each row is a dict with "date" ("YYYY-MM-DD"),
+      "amount" (a positive number) and "type" ("credit" or "debit"). Return a
+      dict mapping "YYYY-MM" to the month's net (credits add, debits subtract),
+      rounded to 2 decimals. Skip rows whose type is anything else.
+    function: net_by_month
+    starter: |
+      def net_by_month(rows):
+          ...
+    solution: |
+      def net_by_month(rows):
+          out = {}
+          for r in rows:
+              sign = {"credit": 1, "debit": -1}.get(r["type"])
+              if sign is None:
+                  continue
+              month = r["date"][:7]
+              out[month] = round(out.get(month, 0) + sign * r["amount"], 2)
+          return out
+    tests:
+      - args: [[{date: "2026-01-05", amount: 100, type: credit}, {date: "2026-01-20", amount: 30.5, type: debit}, {date: "2026-02-01", amount: 10, type: refund}]]
+        expected: {"2026-01": 69.5}
+      - {args: [[]], expected: {}}
+tags: [parsing, dict, validation, edge-cases]

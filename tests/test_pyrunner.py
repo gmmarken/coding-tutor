@@ -28,11 +28,12 @@ def test_every_solution_passes_and_every_bug_starter_fails(problem, variant_id, 
             f"{variant_id or problem.id}: the buggy starter passes every test"
 
 
-def test_fifteen_python_problems_in_the_planned_mix():
+def test_python_problems_in_the_planned_mix():
     topics = [p.topic.split("/")[0] for p in PY]
-    assert len(PY) == 15
+    assert len(PY) == 20
     assert (topics.count("fundamentals"), topics.count("pandas"), topics.count("dsa"),
-            topics.count("debugging")) == (6, 5, 2, 2)
+            topics.count("debugging")) == (8, 6, 3, 3)
+    assert {p.difficulty for p in PY} == {"easy", "medium", "hard"}
 
 
 def test_pass_fail_and_messages():

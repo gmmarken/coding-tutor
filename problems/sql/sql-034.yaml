@@ -1,0 +1,35 @@
+id: sql-034
+track: sql
+topic: dedup/find-duplicates
+difficulty: easy
+title: Spot the duplicate event ids
+prompt: |
+  Before deduplicating anything, data engineering wants to see the problem.
+  Find every event_id that appears more than once in usage_events, and how many
+  copies of it there are.
+
+  Return event_id and copies. Row order doesn't matter.
+tables: [usage_events]
+reference: |
+  SELECT event_id, COUNT(*) AS copies
+  FROM usage_events
+  GROUP BY event_id
+  HAVING COUNT(*) > 1
+hints:
+  - If event_id were truly unique, every event_id would have exactly one row.
+  - Group by the column that should be unique, count the rows in each group, and keep the groups with more than one using HAVING.
+  - "SELECT event_id, COUNT(*) AS copies FROM usage_events GROUP BY ___ HAVING ___"
+variants:
+  - id: sql-034-v1
+    tables: [invoices]
+    prompt: |
+      Find paid invoices that look billed twice: the same customer_id,
+      invoice_date and amount_usd appearing on more than one paid invoice. Return
+      customer_id, invoice_date, amount_usd and copies.
+    reference: |
+      SELECT customer_id, invoice_date, amount_usd, COUNT(*) AS copies
+      FROM invoices
+      WHERE status = 'paid'
+      GROUP BY customer_id, invoice_date, amount_usd
+      HAVING COUNT(*) > 1
+tags: [dedup, group-by, having, data-quality]

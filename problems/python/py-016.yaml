@@ -1,0 +1,65 @@
+id: py-016
+track: python
+topic: fundamentals/sorting-counting
+difficulty: medium
+title: Most common words
+prompt: |
+  Write `top_words(text, n)` that returns the n most common words as a list of
+  [word, count] pairs, most common first. Words are lower-cased, split on
+  whitespace, with the punctuation . , ! ? stripped from both ends of each word
+  (drop any word that ends up empty). Break ties alphabetically.
+function: top_words
+starter: |
+  def top_words(text, n):
+      ...
+solution: |
+  def top_words(text, n):
+      counts = {}
+      for raw in text.lower().split():
+          word = raw.strip(".,!?")
+          if word:
+              counts[word] = counts.get(word, 0) + 1
+      ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+      return [[w, c] for w, c in ranked[:n]]
+tests:
+  - {args: ["The cat. The dog! the end?", 2], expected: [[the, 3], [cat, 1]]}
+  - {args: ["b a b a c", 3], expected: [[a, 2], [b, 2], [c, 1]]}
+  - {args: ["", 2], expected: []}
+  - {args: ["hi, hi... ok", 5], expected: [[hi, 2], [ok, 1]]}
+  - {args: ["! ? .", 1], expected: []}
+hints:
+  - Two steps. Count the cleaned words, then order them by count, and alphabetically when counts tie.
+  - "sorted() can sort on two things at once with a key that returns a tuple. To get highest count first but A to Z on ties, sort on (-count, word)."
+  - |
+    def top_words(text, n):
+        counts = {}
+        for raw in text.lower().split():
+            word = raw.strip(___)
+            if word:
+                counts[word] = counts.get(word, 0) + 1
+        ranked = sorted(counts.items(), key=lambda kv: (___, ___))
+        return [[w, c] for w, c in ranked[:n]]
+variants:
+  - id: py-016-v1
+    prompt: |
+      Write `top_domain(emails)` that returns the email domain (the part after
+      @, lower-cased) that appears most often. Break ties alphabetically. Return
+      None for an empty list.
+    function: top_domain
+    starter: |
+      def top_domain(emails):
+          ...
+    solution: |
+      def top_domain(emails):
+          counts = {}
+          for e in emails:
+              d = e.split("@", 1)[1].lower()
+              counts[d] = counts.get(d, 0) + 1
+          if not counts:
+              return None
+          return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    tests:
+      - {args: [["a@x.com", "b@Y.com", "c@y.com"]], expected: y.com}
+      - {args: [["a@b.io", "c@a.io"]], expected: a.io}
+      - {args: [[]], expected: null}
+tags: [sorting, dict, tie-breaking]

@@ -1,0 +1,36 @@
+id: concept-014
+track: concept
+topic: concepts/pilot-gap
+difficulty: hard
+title: Great in the demo, worse in the pilot
+prompt: |
+  "Our AI support assistant scored well on our evals and in the demo, but the
+  customer's pilot users say it's noticeably worse. How do you find out why,
+  and what do you do?"
+rubric:
+  - "Gets real evidence first: sample pilot conversations, sort the failures by type, and quantify them before forming a theory"
+  - "Distribution shift: real users ask different, messier or longer questions than the eval set covered"
+  - "Data and access gaps: documents missing or stale in the customer's environment, retrieval not tuned to their content, or permissions hiding sources"
+  - "Environment differences: different prompts or configuration, latency or timeouts, tool or integration errors that didn't happen in the demo"
+  - "Closes the loop: add the real failures to the eval set, fix the biggest category, re-measure, and agree with the customer what good looks like before scaling"
+answer: |
+  I'd treat it as an evals gap: our tests didn't look like their reality. First, evidence: pull
+  a sample of pilot conversations, maybe a hundred, mark the bad ones, and sort the failures by
+  type before guessing. Usually one of three things dominates. The questions are different:
+  messier, longer, full of internal jargon or cases our eval set never covered. The data is
+  different: documents missing or stale in their environment, retrieval not tuned to how their
+  content is written, or permissions hiding sources the demo could see. Or the environment is
+  different: another configuration, slow responses that time out, or integrations that fail
+  quietly. Then I'd add the real failures to the eval set, fix the biggest category first,
+  re-measure, and agree with the customer on the bar for "good" before rolling out further.
+hints:
+  - If the evals said good and users say bad, what does that tell you about the evals?
+  - "Start with real conversations and a failure count by type. The usual causes are different questions (distribution shift), different data (missing docs, retrieval, permissions) and a different environment (config, latency, integrations)."
+  - "Outline: 1) sample pilot conversations, categorise failures 2) question shift vs eval set 3) data/retrieval/permission gaps 4) config, latency, integration differences 5) add failures to evals, fix the top category, re-measure, agree the bar"
+variants:
+  - id: concept-014-v1
+    prompt: |
+      "Two weeks after launch, the assistant's answer quality seems to be
+      slowly getting worse, though nobody changed the prompt. What could cause
+      that, and how would you catch it earlier next time?"
+tags: [evals, distribution-shift, pilots, llm]

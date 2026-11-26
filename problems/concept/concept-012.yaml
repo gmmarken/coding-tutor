@@ -1,0 +1,35 @@
+id: concept-012
+track: concept
+topic: concepts/reconciling-numbers
+difficulty: medium
+title: Why two dashboards disagree on revenue
+prompt: |
+  "The VP of Sales says revenue on the sales dashboard is higher than on the
+  finance dashboard for the same month. Explain why that can happen, without
+  making either team look wrong."
+rubric:
+  - "Frames it neutrally: both can be correct because they answer different questions with different definitions"
+  - "Gross vs net: one may exclude credit notes, refunds or voided invoices that the other subtracts"
+  - "Timing: billed (invoice date) vs collected (paid date), so the same money lands in different months"
+  - "Scope and joins: different filters (test accounts, regions, duplicates) or a join that double counts can change the total"
+  - "Proposes a fix: reconcile on a few accounts line by line, agree one definition for each metric, and label dashboards clearly"
+answer: |
+  Both numbers can be right, because they're probably answering different questions. Three
+  things usually explain a gap like this. First, gross versus net: sales may count every invoice,
+  while finance subtracts credit notes, refunds and voided invoices. Second, timing: sales often
+  counts revenue when it's billed, finance when cash arrives, so the same dollars land in
+  different months. Third, scope: one dashboard may include test accounts or duplicates, or join
+  invoices to another table in a way that double counts. I'd take five or ten accounts and
+  reconcile them line by line to find which of these is driving the gap, then agree with both
+  teams on one definition per metric, for example "net billed revenue by invoice date", and
+  label each dashboard with the definition it uses.
+hints:
+  - Before explaining any mechanism, how do you keep this from becoming "who's wrong?"
+  - "Most gaps come from three places: what's counted (gross vs net), when it's counted (invoice date vs paid date), and which rows are in scope (filters, duplicates, join double counting). Then say how you'd prove which one it is."
+  - "Outline: 1) both can be right: different definitions 2) gross vs net 3) billed vs collected timing 4) scope, duplicates, join fan-out 5) reconcile sample accounts, agree definitions, label dashboards"
+variants:
+  - id: concept-012-v1
+    prompt: |
+      "Active users is 4,000 on the product dashboard but 3,100 in the board
+      deck. Explain to the CEO how both can be true and what you'd do about it."
+tags: [communication, metrics, reconciliation, client]

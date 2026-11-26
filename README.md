@@ -1,7 +1,7 @@
 # coding-tutor
 
 A local practice app for live SQL, Python and spoken-concept interview rounds:
-30 SQL problems, 15 Python problems and 10 spoken concept prompts, each with a variant
+36 SQL problems, 20 Python problems and 15 spoken concept prompts, each with a variant
 for repeat drill. All seven steps of the plan are built.
 **AI to learn, not AI to do:** the model can coach, but it never writes your answer
 and never decides whether you got it right. Grading is deterministic.
@@ -22,8 +22,9 @@ Each step builds on the one before it. With step 5 done, the SQL track is comple
    your next step up, and new skills introduced gradually.
 9. ✅ **Lessons (the learn stage):** a short primer, worked example, traps and self-check for
    each of the 15 skills.
-10. **Fill the difficulty ladders:** easy SQL window problems, hard Python problems, and 2–3
-    more problems per skill so each one runs easy → medium → hard.
+10. ✅ **Fill the difficulty ladders:** 16 new problems (36 SQL, 20 Python, 15 concepts in all).
+    Every skill now starts at easy (or follows a prerequisite that does) and has room to
+    grow; window functions now run easy → medium → hard.
 11. **Session feedback:** a short end-of-session summary of what improved and what's next.
 
 Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.

@@ -3,12 +3,15 @@
 # Skills are listed in teaching order. The Today session introduces new skills in this
 # order, interleaving tracks, and only once each skill's `requires` are at least at
 # level 2 (their first difficulty rung passed). See tutor/skills.py for the level rules.
+#
+# "SQL joins, the basics" is easy-only on purpose: its medium and hard rungs are
+# "SQL joins, advanced", which starts at medium right after it.
 
 skills:
   - id: py-fundamentals
     name: Python fundamentals
     track: python
-    problems: [py-001, py-002, py-003, py-004, py-005, py-006]
+    problems: [py-001, py-002, py-003, py-004, py-005, py-006, py-016, py-017]
 
   - id: sql-joins-basics
     name: SQL joins, the basics
@@ -18,35 +21,35 @@ skills:
   - id: c-apis
     name: APIs and integrations
     track: concept
-    problems: [concept-001, concept-002, concept-003]
+    problems: [concept-001, concept-002, concept-003, concept-013]
 
   - id: sql-aggregates
     name: SQL grouping and aggregates
     track: sql
-    problems: [sql-002, sql-005, sql-006, sql-019, sql-018, sql-021]
+    problems: [sql-002, sql-005, sql-006, sql-019, sql-018, sql-021, sql-035]
 
   - id: c-explaining
     name: Explaining SQL to a client
     track: concept
-    problems: [concept-010]
+    problems: [concept-010, concept-012]
     requires: [sql-joins-basics]
 
   - id: py-pandas
     name: pandas
     track: python
-    problems: [py-007, py-008, py-009, py-010, py-011]
+    problems: [py-007, py-008, py-009, py-010, py-011, py-018]
     requires: [py-fundamentals]
 
   - id: sql-joins-advanced
     name: SQL joins, advanced
     track: sql
-    problems: [sql-016, sql-015, sql-029, sql-020]
+    problems: [sql-016, sql-015, sql-029, sql-020, sql-036]
     requires: [sql-joins-basics]
 
   - id: c-llm
     name: LLM systems (RAG, evals, fine-tuning)
     track: concept
-    problems: [concept-004, concept-005, concept-006]
+    problems: [concept-004, concept-005, concept-006, concept-014]
 
   - id: sql-dates
     name: SQL dates
@@ -57,35 +60,35 @@ skills:
   - id: py-debugging
     name: Reading and fixing code
     track: python
-    problems: [py-014, py-015]
+    problems: [py-014, py-015, py-019]
     requires: [py-fundamentals]
 
   - id: sql-windows
     name: SQL window functions
     track: sql
-    problems: [sql-009, sql-010, sql-011, sql-012, sql-022, sql-023, sql-024, sql-025]
+    problems: [sql-031, sql-032, sql-009, sql-010, sql-011, sql-012, sql-022, sql-023, sql-024, sql-025, sql-033]
     requires: [sql-aggregates]
 
   - id: c-safety
     name: Guardrails and checking AI output
     track: concept
-    problems: [concept-008, concept-007]
+    problems: [concept-008, concept-007, concept-015]
     requires: [c-llm]
 
   - id: py-dsa
     name: Easy algorithms
     track: python
-    problems: [py-012, py-013]
+    problems: [py-012, py-013, py-020]
     requires: [py-fundamentals]
 
   - id: sql-dedup-ctes
     name: SQL dedup, CTEs and client questions
     track: sql
-    problems: [sql-013, sql-028, sql-014, sql-030]
+    problems: [sql-034, sql-013, sql-028, sql-014, sql-030]
     requires: [sql-windows]
 
   - id: c-cost
     name: LLM latency and cost
     track: concept
-    problems: [concept-009]
+    problems: [concept-011, concept-009]
     requires: [c-llm]

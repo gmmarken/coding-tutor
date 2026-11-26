@@ -1,0 +1,50 @@
+id: sql-033
+track: sql
+topic: windows/gaps-and-islands
+difficulty: hard
+title: Longest streak of active days
+prompt: |
+  For each deployment with any usage, find its longest streak of consecutive
+  calendar days with at least one usage event (by the date of event_ts).
+
+  Return deployment_id and longest_streak_days. Row order doesn't matter.
+tables: [usage_events]
+reference: |
+  WITH days AS (
+      SELECT DISTINCT deployment_id, CAST(event_ts AS DATE) AS day
+      FROM usage_events
+  ),
+  islands AS (
+      SELECT deployment_id, day,
+             day - CAST(ROW_NUMBER() OVER (PARTITION BY deployment_id ORDER BY day) AS INTEGER) AS grp
+      FROM days
+  )
+  SELECT deployment_id, MAX(streak) AS longest_streak_days
+  FROM (SELECT deployment_id, grp, COUNT(*) AS streak FROM islands GROUP BY deployment_id, grp)
+  GROUP BY deployment_id
+hints:
+  - Reduce the events to one row per deployment per active day first. Then think about what stays constant along a run of consecutive days.
+  - "This is the gaps-and-islands trick: number each deployment's active days 1, 2, 3 with ROW_NUMBER. Along a run of consecutive days, day minus that number is the same date, so it labels the run (the island). Group by it and count."
+  - "WITH days AS (SELECT DISTINCT deployment_id, CAST(event_ts AS DATE) AS day FROM usage_events), islands AS (SELECT deployment_id, day, day - CAST(ROW_NUMBER() OVER (PARTITION BY ___ ORDER BY ___) AS INTEGER) AS grp FROM days) SELECT deployment_id, MAX(streak) FROM (SELECT deployment_id, grp, COUNT(*) AS streak FROM islands GROUP BY ___) GROUP BY deployment_id"
+variants:
+  - id: sql-033-v1
+    tables: [invoices]
+    prompt: |
+      For each customer with any paid invoice, find the longest run of
+      consecutive calendar months that each contain at least one paid invoice
+      (by invoice_date). Return customer_id and longest_run_months.
+    reference: |
+      WITH months AS (
+          SELECT DISTINCT customer_id, YEAR(invoice_date) * 12 + MONTH(invoice_date) AS month_index
+          FROM invoices
+          WHERE status = 'paid'
+      ),
+      islands AS (
+          SELECT customer_id,
+                 month_index - ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY month_index) AS grp
+          FROM months
+      )
+      SELECT customer_id, MAX(run) AS longest_run_months
+      FROM (SELECT customer_id, grp, COUNT(*) AS run FROM islands GROUP BY customer_id, grp)
+      GROUP BY customer_id
+tags: [gaps-and-islands, window, row-number, streak]

@@ -1,0 +1,70 @@
+id: py-020
+track: python
+topic: dsa/sweep
+difficulty: hard
+title: Most sessions at once
+prompt: |
+  Write `max_concurrent(sessions)`. Each session is [start, end] in minutes,
+  where the session covers start up to but not including end (so one ending at
+  10 and another starting at 10 don't overlap). Return the largest number of
+  sessions active at the same moment, or 0 for none. Aim for O(n log n).
+function: max_concurrent
+starter: |
+  def max_concurrent(sessions):
+      ...
+solution: |
+  def max_concurrent(sessions):
+      events = []
+      for start, end in sessions:
+          events.append((start, 1))
+          events.append((end, -1))
+      events.sort(key=lambda e: (e[0], e[1]))  # at the same time, ends (-1) before starts (+1)
+      best = current = 0
+      for _, change in events:
+          current += change
+          best = max(best, current)
+      return best
+tests:
+  - {args: [[[0, 10], [5, 15], [12, 20]]], expected: 2}
+  - {args: [[[0, 10], [10, 20]]], expected: 1}
+  - {args: [[]], expected: 0}
+  - {args: [[[1, 5], [2, 6], [3, 7], [4, 8]]], expected: 4}
+  - {args: [[[0, 100], [10, 20], [20, 30], [30, 40]]], expected: 2}
+hints:
+  - "Checking every pair is O(n squared). Think of each session as two events in time: someone joins, someone leaves."
+  - "Make a +1 event at each start and a -1 event at each end, sort by time, and keep a running total; its maximum is the answer. At equal times, process the -1 first, because the end is exclusive."
+  - |
+    def max_concurrent(sessions):
+        events = []
+        for start, end in sessions:
+            events.append((start, 1))
+            events.append((end, -1))
+        events.sort(key=lambda e: (___, ___))
+        best = current = 0
+        for _, change in events:
+            ...
+        return best
+variants:
+  - id: py-020-v1
+    prompt: |
+      Write `longest_unique(s)` that returns the length of the longest substring
+      of s with no repeated characters. Aim for one pass (a sliding window).
+    function: longest_unique
+    starter: |
+      def longest_unique(s):
+          ...
+    solution: |
+      def longest_unique(s):
+          last_seen, start, best = {}, 0, 0
+          for i, ch in enumerate(s):
+              if ch in last_seen and last_seen[ch] >= start:
+                  start = last_seen[ch] + 1
+              last_seen[ch] = i
+              best = max(best, i - start + 1)
+          return best
+    tests:
+      - {args: ["abcabcbb"], expected: 3}
+      - {args: ["bbbb"], expected: 1}
+      - {args: [""], expected: 0}
+      - {args: ["abba"], expected: 2}
+tags: [sweep-line, sorting, sliding-window, complexity]

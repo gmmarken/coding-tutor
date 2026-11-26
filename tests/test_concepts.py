@@ -9,8 +9,8 @@ C = [p for p in load_problems() if p.track == "concept"]
 P = next(p for p in C if p.id == "concept-001")
 
 
-def test_ten_concept_prompts_with_five_point_rubrics_and_answers():
-    assert len(C) == 10
+def test_concept_prompts_with_five_point_rubrics_and_answers():
+    assert len(C) == 15
     for p in C:
         assert len(p.rubric) == 5 and p.answer and p.variants, p.id
         assert len(p.answer.split()) <= 200, f"{p.id}: example answer too long to say in ~2 minutes"

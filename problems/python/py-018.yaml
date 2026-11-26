@@ -1,0 +1,102 @@
+id: py-018
+track: python
+topic: pandas/cohorts
+difficulty: hard
+title: Month-two retention by cohort
+prompt: |
+  `events` has columns user and ts ("YYYY-MM-DD" strings). A user's cohort is
+  the month of their first event. For each cohort, report how many users it has
+  and how many of them were active again in the very next calendar month.
+
+  Write `cohort_retention(events)` returning a DataFrame with columns cohort
+  ("YYYY-MM"), users, retained and rate (retained / users as a percentage,
+  rounded to 1 decimal), sorted by cohort.
+function: cohort_retention
+starter: |
+  import pandas as pd
+
+  def cohort_retention(events):
+      ...
+solution: |
+  import pandas as pd
+
+  def cohort_retention(events):
+      df = events.copy()
+      df["month"] = pd.to_datetime(df["ts"]).dt.to_period("M")
+      first = df.groupby("user")["month"].min().rename("cohort")
+      df = df.join(first, on="user")
+      active_next = df[df["month"] == df["cohort"] + 1]["user"].unique()
+      users = first.reset_index()
+      users["retained"] = users["user"].isin(active_next)
+      out = users.groupby("cohort").agg(users=("user", "count"), retained=("retained", "sum")).reset_index()
+      out["rate"] = (100 * out["retained"] / out["users"]).round(1)
+      out["cohort"] = out["cohort"].astype(str)
+      return out.sort_values("cohort").reset_index(drop=True)
+tests:
+  - args:
+      - df:
+          - {user: a, ts: "2026-01-03"}
+          - {user: a, ts: "2026-02-10"}
+          - {user: b, ts: "2026-01-20"}
+          - {user: b, ts: "2026-03-01"}
+          - {user: c, ts: "2026-02-02"}
+          - {user: c, ts: "2026-03-15"}
+    expected:
+      df:
+        - {cohort: "2026-01", users: 2, retained: 1, rate: 50.0}
+        - {cohort: "2026-02", users: 1, retained: 1, rate: 100.0}
+  - args:
+      - df:
+          - {user: z, ts: "2026-12-31"}
+          - {user: z, ts: "2027-01-01"}
+    expected:
+      df:
+        - {cohort: "2026-12", users: 1, retained: 1, rate: 100.0}
+hints:
+  - "Three questions in order: which month is each event in, which month did each user start (their cohort), and was each user active in cohort + 1 month?"
+  - "Convert ts to monthly periods with pd.to_datetime(...).dt.to_period('M'); periods support + 1 and handle December to January. groupby('user')['month'].min() gives each cohort. Then flag users with an event in cohort + 1 and aggregate per cohort."
+  - |
+    def cohort_retention(events):
+        df = events.copy()
+        df["month"] = pd.to_datetime(df["ts"]).dt.to_period("M")
+        first = df.groupby("user")["month"].min().rename("cohort")
+        df = df.join(first, on="user")
+        active_next = df[df["month"] == ___]["user"].unique()
+        ...
+variants:
+  - id: py-018-v1
+    prompt: |
+      `events` has columns user and step, where step is "signup", "start" or
+      "live" (a user can repeat a step). Write `funnel(events)` returning a
+      DataFrame with columns step, users (distinct users who reached it) and
+      pct_of_previous (users as a percentage of the previous step's users,
+      rounded to 1 decimal; 100.0 for signup), in funnel order.
+    function: funnel
+    starter: |
+      import pandas as pd
+
+      def funnel(events):
+          ...
+    solution: |
+      import pandas as pd
+
+      def funnel(events):
+          steps = ["signup", "start", "live"]
+          users = [events.loc[events["step"] == s, "user"].nunique() for s in steps]
+          pct = [100.0] + [round(100 * users[i] / users[i - 1], 1) if users[i - 1] else 0.0
+                           for i in range(1, len(steps))]
+          return pd.DataFrame({"step": steps, "users": users, "pct_of_previous": pct})
+    tests:
+      - args:
+          - df:
+              - {user: a, step: signup}
+              - {user: b, step: signup}
+              - {user: a, step: start}
+              - {user: a, step: start}
+              - {user: a, step: live}
+        expected:
+          df:
+            - {step: signup, users: 2, pct_of_previous: 100.0}
+            - {step: start, users: 1, pct_of_previous: 50.0}
+            - {step: live, users: 1, pct_of_previous: 100.0}
+tags: [pandas, cohorts, periods, retention]

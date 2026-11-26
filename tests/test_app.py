@@ -173,7 +173,7 @@ def test_progress_view_empty_then_with_numbers(app):
     app.radio(key="mode").set_value("progress").run()
     assert not app.exception
     metrics = {m.label: m.value for m in app.metric}
-    assert metrics["Clean solves"] == "100%" and metrics["Problems tried"] == "1 / 55"
+    assert metrics["Clean solves"] == "100%" and metrics["Problems tried"] == f"1 / {len(__import__('tutor.problems').problems.load_problems())}"
     assert metrics["Streak"] == "1 day(s)"
     assert any("joins/anti-join" in str(df.value) for df in app.dataframe)
 
@@ -348,7 +348,7 @@ def test_today_solve_then_next_and_level_up(app):
     app.radio(key="mode").set_value("progress").run()
     skills_table = app.dataframe[0].value
     row = skills_table[skills_table["Level"] == "Learning"]
-    assert len(row) == 1 and row.iloc[0]["Progress"] == "1 of 2"
+    assert len(row) == 1 and row.iloc[0]["Progress"].startswith("1 of ")
 
 
 

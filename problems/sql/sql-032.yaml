@@ -1,0 +1,33 @@
+id: sql-032
+track: sql
+topic: windows/numbering
+difficulty: easy
+title: Number each customer's deployments
+prompt: |
+  For every deployment, number it within its customer in the order it started:
+  the customer's first deployment is 1, the next is 2, and so on. If two started
+  on the same day, the lower deployment_id comes first.
+
+  Return deployment_id, customer_id, started_at and deployment_number. Row order
+  doesn't matter.
+tables: [deployments]
+reference: |
+  SELECT deployment_id, customer_id, started_at,
+         ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY started_at, deployment_id)
+             AS deployment_number
+  FROM deployments
+hints:
+  - The numbering restarts for every customer, and inside a customer it follows the start date.
+  - "ROW_NUMBER() OVER (PARTITION BY ... ORDER BY ...) counts 1, 2, 3 within each group. Put the tie-breaker (deployment_id) in the ORDER BY too."
+  - "SELECT deployment_id, customer_id, started_at, ROW_NUMBER() OVER (PARTITION BY ___ ORDER BY ___, ___) AS deployment_number FROM deployments"
+variants:
+  - id: sql-032-v1
+    tables: [tickets]
+    prompt: |
+      Number each customer's tickets from oldest to newest by opened_at (lower
+      ticket_id first on a tie). Return ticket_id, customer_id and ticket_number.
+    reference: |
+      SELECT ticket_id, customer_id,
+             ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY opened_at, ticket_id) AS ticket_number
+      FROM tickets
+tags: [window, row-number]
