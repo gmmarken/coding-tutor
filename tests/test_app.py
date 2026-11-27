@@ -402,3 +402,21 @@ def test_lessons_mode(fresh):
     table = fresh.dataframe[0].value
     assert table.loc[table["Skill"] == "SQL joins, the basics", "Next"].item() == "read the lesson"
     assert table.loc[table["Skill"] == "Python fundamentals", "Next"].item() == "not started yet"
+
+
+def test_finishing_a_session_shows_the_summary(app):
+    app.radio(key="mode").set_value("today").run()
+    for n in range(5):
+        solve_current(app)
+        if n < 4:
+            app.button(key="next_item").click().run()
+            assert not app.exception
+    assert app.title[0].value == "Session done"
+    assert app.subheader[0].value.startswith("5 of 5 clean")
+    table = app.dataframe[0].value
+    assert len(table) == 5 and set(table["Result"]) == {"✅ Clean"}
+    assert any("Level-ups:" in m.value for m in app.success)
+    assert any(m.value.startswith("**Next new skill:**") for m in app.markdown)
+    app.button(key="new_session_main").click().run()
+    assert not app.exception and app.title[0].value != "Session done"
+    assert any("0 of 5 done" in c.value for c in app.sidebar.caption)

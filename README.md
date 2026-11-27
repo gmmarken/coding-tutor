@@ -25,7 +25,8 @@ Each step builds on the one before it. With step 5 done, the SQL track is comple
 10. ✅ **Fill the difficulty ladders:** 16 new problems (36 SQL, 20 Python, 15 concepts in all).
     Every skill now starts at easy (or follows a prerequisite that does) and has room to
     grow; window functions now run easy → medium → hard.
-11. **Session feedback:** a short end-of-session summary of what improved and what's next.
+11. ✅ **Session feedback:** when a Today session ends, a summary of how each item went,
+    level-ups, what comes back for review and when, what's next, and a Markdown download.
 
 Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.
 
@@ -67,6 +68,11 @@ worked example, common traps and a self-check (you can skip it). While you're st
 the skill it stays one click away on each problem, and the **Lessons** mode lets you read any
 of them whenever you like. Files: `problems/lessons/<skill-id>.md`. Every code block in them
 is run by the tests.
+
+When you finish all five, the page shows a **session summary**: how each item went
+(clean, with help, revealed, not solved), level-ups, what comes back for review and when,
+what's next in each skill, and which new skill unlocks next (and what it's waiting on). You
+can download it as Markdown. Rules: `tutor/summary.py`.
 
 **Drill queue** (sidebar): any problem you didn't solve *cleanly* (right on the first
 submit, no hints, no reveal, under 5:00) goes into the queue and stays there until you do.
@@ -147,6 +153,7 @@ most. Reveal unlocks only after a submit.
 | `tutor/skills.py` | Skill levels, unlock rules and the Today session. |
 | `problems/skills.yaml` | Which problems belong to which skill, in teaching order. |
 | `tutor/lessons.py`, `problems/lessons/` | Lessons for the learn stage, one per skill. |
+| `tutor/summary.py` | The end-of-session summary. |
 | `tutor/drill.py` | The repeat-drill queue. |
 | `tutor/attempts.py` | The attempt log and the practice rules. |
 | `tutor/paths.py` | File locations. Set `CODING_TUTOR_DATA_DIR` to move `data/`. |

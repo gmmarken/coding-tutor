@@ -23,6 +23,7 @@ from tutor.pyrunner import example_cases, grade_python, run_examples, show
 from tutor.sandbox import run_query
 from tutor.skills import SkillError, build_today, load_skills, skill_states
 from tutor.lessons import LessonError, load_lessons
+from tutor.summary import RESULT_TEXT, summarize_session, to_markdown, when
 
 TRACKS = {"sql": "SQL", "python": "Python", "concept": "Concepts"}
 
@@ -223,6 +224,7 @@ if mode == "lessons":
 
 with st.sidebar:
     is_retry = drilling
+    session_complete = False
     if mode == "all":
         track = sticky(st.radio, "Track", list(TRACKS), "track", horizontal=True, format_func=TRACKS.get)
         listed = [p for p in problems if p.track == track]
@@ -267,8 +269,9 @@ with st.sidebar:
         if not items:
             st.info("Nothing to practise right now. Every skill is maxed and nothing is due.")
             st.stop()
-        if n_done == len(items):
-            st.success("Session done. Nice work.")
+        session_complete = n_done == len(items)
+        if session_complete:
+            st.success("Session done. Your summary is on the page.")
             if st.button("Start another session", key="new_session"):
                 s["today_session"] = new_session(sess["salt"] + 1)
                 reset_session_choice()
@@ -298,6 +301,34 @@ with st.sidebar:
     if not have_creds:
         st.caption("Off: no Anthropic credentials. Set ANTHROPIC_API_KEY or run `ant auth login`, "
                    "then restart the app. Hand-written hints are used meanwhile.")
+
+# --- end-of-session summary ---------------------------------------------------------------
+if mode == "today" and session_complete:
+    summ = summarize_session(items, history, sess["created"], sess["start_levels"], skills, problems)
+    st.title("Session done")
+    st.subheader(summ.headline)
+    st.dataframe(pd.DataFrame([{
+        "Item": o.title, "Skill": o.skill_name, "Result": RESULT_TEXT[o.result], "Detail": o.detail,
+        "Time": "–" if o.seconds is None else clock(o.seconds)} for o in summ.outcomes]),
+        hide_index=True, width="stretch")
+    if summ.level_ups:
+        st.success("**Level-ups:** " + " · ".join(f"{k}: {a} → {b}" for k, a, b in summ.level_ups))
+    if summ.reviews:
+        st.info("**Coming back for review:** " + " · ".join(f"{t} ({when(d, date.today())})" for t, d in summ.reviews)
+                + ". Missing something today is how the drill queue knows what to bring back.")
+    if summ.next_steps:
+        st.markdown("**What's next**\n" + "\n".join(f"- **{k}** ({lbl}): {nxt}" for k, lbl, nxt in summ.next_steps))
+    if summ.next_new_skill:
+        st.markdown(f"**Next new skill:** {summ.next_new_skill}")
+    c1, c2 = st.columns(2)
+    c1.download_button("Download this summary (.md)", to_markdown(summ, date.today()), key="download_summary",
+                       file_name=f"session-{date.today().isoformat()}.md", mime="text/markdown", width="stretch")
+    if c2.button("Start another session", key="new_session_main", type="primary", width="stretch"):
+        s["today_session"] = new_session(sess["salt"] + 1)
+        reset_session_choice()
+        st.rerun()
+    st.divider()
+    st.caption("Looking back: the item picked in the sidebar is below.")
 
 variant = next((v for v in problem.variants if v.id == variant_id), None)
 prompt = variant.prompt if variant else problem.prompt
