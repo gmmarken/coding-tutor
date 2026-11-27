@@ -102,14 +102,35 @@ press **I've said it** to see the rubric. It stays hidden until then so it can't
 Tick only what you actually said. 4 of 5 points is a pass, and **Reveal** shows an example
 answer. Scoring is yours: no model is involved, and AI hints are off for this track.
 
-**AI hints** (sidebar toggle): with Anthropic credentials (`ANTHROPIC_API_KEY`, or
-`ant auth login`), Claude writes the *nudge* and *concept* hints from your explanation, your
-code and the last grader result. It never sees the answer and never grades. Every AI hint
-passes a code-leak check before it's shown; anything that fails, an API error, or no
-credentials falls back to the hand-written hint. The *skeleton* hint is always
-hand-written. AI hints send the problem, your explanation and your code to the Anthropic API
-(synthetic data only). They use `claude-opus-5-5` at low effort, with server-side refusal
-fallbacks on.
+**AI hints** (sidebar toggle): with an Anthropic API key, Claude writes the *nudge* and
+*concept* hints from your explanation, your code and the last grader result. It never sees
+the answer and never grades. Every AI hint passes a code-leak check before it's shown;
+anything that fails, an API error, or no key falls back to the hand-written hint. The
+*skeleton* hint is always hand-written, and concept prompts never use AI. Hints use
+`claude-opus-5-5` at low effort, with server-side refusal fallbacks on. They send the problem,
+your explanation and your code to the Anthropic API (the data is synthetic).
+
+### AI hints: bring your own key
+
+The app never reads a key from a file in this repo. It uses `ANTHROPIC_API_KEY` from the
+environment, or an `ant auth login` profile. On a Mac, the easiest safe setup is the Keychain:
+
+1. In the Anthropic Console, create a key just for this tutor and set a low monthly spend
+   limit on it, so a leak is cheap and easy to revoke.
+2. Store it in your Keychain. This prompts for the key, so it never lands in your shell history:
+   ```bash
+   security add-generic-password -a "$USER" -s coding-tutor-anthropic -w
+   ```
+3. Start the tutor with `start-tutor.command`. It loads the key from the Keychain into the
+   app's environment and prints whether AI hints are on. It never prints the key.
+
+To remove it: `security delete-generic-password -s coding-tutor-anthropic`.
+
+**Never** put a key in this repo: not in code, not in `.streamlit/` config, not in a
+committed `.env` (`.env` is git-ignored, but the Keychain is safer). `tests/test_no_secrets.py`
+fails if anything key-shaped appears in a file git would commit. Don't host this app publicly
+with your key either: visitors would spend it, and the Python track runs submitted code on the
+host.
 
 You can also grade an answer from the terminal:
 

@@ -20,6 +20,7 @@ the README's **Plan of attack**.
 - Concept prompts: self-scored rubric (5 points, pass = 4), hidden until the user has spoken. No model grades or hints on this track. Example answers must stay short enough to say in about two minutes.
 - Every problem belongs to exactly one skill in `problems/skills.yaml` (a test checks). Add new problems to a skill, and keep skills in teaching order.
 - Lessons (`problems/lessons/<skill-id>.md`) need the sections # Title, **Why it matters:**, ## The idea, ## Worked example, ## Traps, ## Check yourself, ## Answers. Code blocks are executed by tests: SQL must run on the practice data, Python must run; any number quoted from the data must be checked by a test.
+- Secrets: no API key, token or private key in any file in this repo, ever. The app reads ANTHROPIC_API_KEY from the environment; start-tutor.command loads it from the macOS Keychain (service `coding-tutor-anthropic`). Never print, log or echo a key. tests/test_no_secrets.py enforces this; if it fires, revoke the key first, then clean up.
 - Run `.venv/bin/python -m pytest` and `.venv/bin/python -m tutor.problems` before committing.
 - Tests and demos must never write to the real `data/`. Point them at temp files (patch `tutor.paths`, or set `CODING_TUTOR_DATA_DIR`). `data/attempts.duckdb` is the user's real practice history.
 

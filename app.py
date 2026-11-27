@@ -299,8 +299,9 @@ with st.sidebar:
                       help="Claude writes the nudge and concept hints from your approach and code. "
                            "It never sees the answer or grades you. The skeleton hint stays hand-written.")
     if not have_creds:
-        st.caption("Off: no Anthropic credentials. Set ANTHROPIC_API_KEY or run `ant auth login`, "
-                   "then restart the app. Hand-written hints are used meanwhile.")
+        st.caption("Off: no Anthropic key found. Add your own key to the macOS Keychain (README, "
+                   "'AI hints: bring your own key'), then restart with start-tutor.command. "
+                   "Hand-written hints are used meanwhile.")
 
 # --- end-of-session summary ---------------------------------------------------------------
 if mode == "today" and session_complete:

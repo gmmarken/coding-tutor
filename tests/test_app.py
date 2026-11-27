@@ -213,7 +213,7 @@ def test_python_problem_full_loop(app):
 def test_ai_hints_off_without_credentials(app):
     toggle = app.toggle(key="ai_hints")
     assert toggle.value is False and toggle.disabled
-    assert any("no Anthropic credentials" in c.value for c in app.sidebar.caption)
+    assert any("no Anthropic key found" in c.value for c in app.sidebar.caption)
 
 
 def test_ai_hint_shown_when_available(app, monkeypatch):
