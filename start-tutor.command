@@ -9,10 +9,27 @@ if [ ! -x .venv/bin/streamlit ]; then
     .venv/bin/pip install -q -r requirements.txt || exit 1
 fi
 
-# Already running? Just open it again instead of starting a second copy.
-if curl -s -o /dev/null http://localhost:8501/_stcore/health; then
-    open http://localhost:8501
-    exit 0
+# Always start a fresh copy, so a new key or any other change is picked up. If the tutor
+# is already running, stop it first, but only if the process on port 8501 really is this
+# tutor (a Streamlit app running from this folder). Anything else on the port is left alone.
+pid="$(lsof -nP -iTCP:8501 -sTCP:LISTEN -t 2>/dev/null | head -1)"
+if [ -n "$pid" ]; then
+    their_dir="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
+    if [ "$their_dir" = "$(pwd -P)" ] && ps -p "$pid" -o command= | grep -q "streamlit run app.py"; then
+        echo "Stopping the copy that's already running, so this start picks up any changes..."
+        kill "$pid"
+        for _ in $(seq 1 20); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.5
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "The running copy didn't stop. Close its Terminal window, then start again."
+            exit 1
+        fi
+    else
+        echo "Port 8501 is being used by another program, not this tutor. Close it, then start again."
+        exit 1
+    fi
 fi
 
 # AI hints: use your own Anthropic API key from the macOS Keychain (never from a file in
