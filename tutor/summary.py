@@ -82,6 +82,8 @@ def _outcome(a: Attempt | None) -> tuple[str, str]:
             bits.append(f"{a.submissions} submits")
         if a.hints_used:
             bits.append(f"{a.hints_used} hint{'s' if a.hints_used > 1 else ''}")
+        if a.coach_replies:
+            bits.append("coach help")
         if over_target(a):
             bits.append("over 5:00")
         return "help", ", ".join(bits)

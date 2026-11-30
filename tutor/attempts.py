@@ -6,11 +6,13 @@ inside it is a *submission*. The practice rules are enforced here, not just in t
 - Explain your approach before you can submit or take a hint.
 - Hints come in order (nudge, concept, skeleton), three at most.
 - Reveal only after at least one submit.
+- An AI coach reply before you've solved it counts as help. (Before you've explained your
+  approach, the coach only talks about what the question means.)
 """
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -20,7 +22,7 @@ import duckdb
 from tutor.paths import ATTEMPTS_DB
 from tutor.problems import HINT_LEVELS, Problem
 
-SCHEMA_VERSION = 3  # 2: lessons_read; 3: path_skips, attempts.untimed
+SCHEMA_VERSION = 4  # 2: lessons_read; 3: path_skips, attempts.untimed; 4: attempts.coach_replies
 MIN_EXPLAIN_WORDS = 8
 
 _SCHEMA = """
@@ -61,6 +63,7 @@ CREATE TABLE IF NOT EXISTS path_skips (
     skipped_at TIMESTAMP NOT NULL
 );
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS untimed BOOLEAN DEFAULT FALSE;
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS coach_replies INTEGER DEFAULT 0;
 """
 
 
@@ -85,10 +88,20 @@ class Attempt:
     solved_at: datetime | None
     seconds_to_solve: float | None
     untimed: bool = False     # a learning step on the path: the 5-minute target doesn't apply
+    coach_replies: int = 0    # AI coach replies before it was solved: help, like a hint
+
+    @property
+    def helped(self) -> bool:
+        """A hint or an AI coach reply was used."""
+        return self.hints_used > 0 or self.coach_replies > 0
 
     @property
     def solved(self) -> bool:
         return self.solved_at is not None
+
+
+# By name: an upgraded log can hold its columns in another order.
+_COLUMNS = ", ".join(f.name for f in fields(Attempt))
 
 
 class AttemptLog:
@@ -111,14 +124,14 @@ class AttemptLog:
     # --- reads -------------------------------------------------------------------------
     def get(self, attempt_id: int) -> Attempt:
         with self._con() as con:
-            cur = con.execute("SELECT * FROM attempts WHERE attempt_id = ?", [attempt_id])
+            cur = con.execute(f"SELECT {_COLUMNS} FROM attempts WHERE attempt_id = ?", [attempt_id])
             row = cur.fetchone()
         if row is None:
             raise KeyError(f"no attempt {attempt_id}")
         return Attempt(*row)
 
     def history(self, problem_id: str | None = None) -> list[Attempt]:
-        sql = "SELECT * FROM attempts"
+        sql = f"SELECT {_COLUMNS} FROM attempts"
         params: list = []
         if problem_id:
             sql += " WHERE problem_id = ?"
@@ -162,6 +175,15 @@ class AttemptLog:
             con.execute("UPDATE attempts SET hints_used = hints_used + 1 WHERE attempt_id = ?",
                         [attempt_id])
         return a.hints_used
+
+    def coach(self, attempt_id: int) -> None:
+        """Count an AI coach reply. Once it's solved or revealed, talking it over is free."""
+        a = self.get(attempt_id)
+        if a.solved or a.revealed:
+            return
+        with self._con() as con:
+            con.execute("UPDATE attempts SET coach_replies = coach_replies + 1 WHERE attempt_id = ?",
+                        [attempt_id])
 
     def submit(self, attempt_id: int, code: str, grade) -> Attempt:
         """Log a graded submit. `grade` is a GradeResult (SQL) or PyGrade (Python)."""

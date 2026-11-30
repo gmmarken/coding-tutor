@@ -84,9 +84,16 @@ def _tokens(text: str) -> list[str]:
     return re.findall(r"[A-Za-z_][A-Za-z_0-9]*|\d+|[^\sA-Za-z_0-9]", text.lower())
 
 
-def leaks(hint: str, secret: str | None = None, n: int = 6) -> str | None:
+def repeats(text: str, secret: str, n: int = 6) -> bool:
+    """Does the text contain any n tokens in a row from the secret?"""
+    ref, got = _tokens(secret), _tokens(text)
+    grams = {tuple(ref[i:i + n]) for i in range(len(ref) - n + 1)}
+    return any(tuple(got[i:i + n]) in grams for i in range(len(got) - n + 1))
+
+
+def leaks(hint: str, secret: str | None = None, n: int = 6, max_chars: int = MAX_HINT_CHARS) -> str | None:
     """Why a hint can't be shown, or None if it's fine. Deterministic, no model involved."""
-    if len(hint) > MAX_HINT_CHARS:
+    if len(hint) > max_chars:
         return "too long"
     if "```" in hint or "\n    " in hint:
         return "contains a code block"
@@ -94,12 +101,8 @@ def leaks(hint: str, secret: str | None = None, n: int = 6) -> str | None:
         return "contains a query"
     if any(p.search(hint) for p in _PY_SHAPES) or _LONG_INLINE.search(hint):
         return "contains code"
-    if secret:
-        ref = _tokens(secret)
-        grams = {tuple(ref[i:i + n]) for i in range(len(ref) - n + 1)}
-        got = _tokens(hint)
-        if any(tuple(got[i:i + n]) in grams for i in range(len(got) - n + 1)):
-            return "repeats part of the answer"
+    if secret and repeats(hint, secret, n):
+        return "repeats part of the answer"
     return None
 
 
@@ -124,12 +127,8 @@ def _context(problem: Problem, prompt: str, tables: tuple[str, ...], function: s
     return "\n\n".join(parts)
 
 
-def generate(problem: Problem, prompt: str, tables: tuple[str, ...], function: str | None,
-             explanation: str, code: str, last_result: str | None, level: int,
-             secret: str | None = None, client=None) -> str:
-    """Ask Claude for one hint. Raises HintUnavailable with a short reason on any problem."""
-    if level not in AI_LEVELS:
-        raise HintUnavailable("the skeleton hint is always hand-written")
+def ask(system: str, messages: list[dict], client=None) -> str:
+    """One call to Claude. Raises HintUnavailable with a short reason on any problem."""
     if client is None:
         if not credentials_present():
             raise HintUnavailable("no Anthropic credentials")
@@ -140,13 +139,12 @@ def generate(problem: Problem, prompt: str, tables: tuple[str, ...], function: s
     try:
         response = client.beta.messages.create(
             model=MODEL,
-            max_tokens=4096,  # short on purpose (one to three sentences), with room for thinking
+            max_tokens=4096,  # the reply is short on purpose, with room for thinking
             output_config={"effort": "low"},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",  # if a safety classifier declines, the API retries on a fallback model
-            system=SYSTEM,
-            messages=[{"role": "user", "content": _context(problem, prompt, tables, function,
-                                                           explanation, code, last_result, level)}],
+            system=system,
+            messages=messages,
         )
     except anthropic.AuthenticationError as exc:
         raise HintUnavailable("Anthropic credentials were rejected") from exc
@@ -162,6 +160,17 @@ def generate(problem: Problem, prompt: str, tables: tuple[str, ...], function: s
     text = " ".join(b.text for b in response.content if b.type == "text").strip()
     if not text:
         raise HintUnavailable("the model returned no text")
+    return text
+
+
+def generate(problem: Problem, prompt: str, tables: tuple[str, ...], function: str | None,
+             explanation: str, code: str, last_result: str | None, level: int,
+             secret: str | None = None, client=None) -> str:
+    """Ask Claude for one hint. Raises HintUnavailable with a short reason on any problem."""
+    if level not in AI_LEVELS:
+        raise HintUnavailable("the skeleton hint is always hand-written")
+    text = ask(SYSTEM, [{"role": "user", "content": _context(problem, prompt, tables, function, explanation,
+                                                             code, last_result, level)}], client)
     why = leaks(text, secret)
     if why:
         raise HintUnavailable(f"the AI hint was held back ({why})")

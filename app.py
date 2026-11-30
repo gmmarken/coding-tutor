@@ -15,7 +15,7 @@ from datetime import date, datetime
 import pandas as pd
 import streamlit as st
 
-from tutor import ai_hints, datagen, paths, progress
+from tutor import ai_hints, coach, datagen, paths, progress
 from tutor.attempts import MIN_EXPLAIN_WORDS, AttemptLog, RuleError
 from tutor.course import (STAGE_NAMES, STAGES, CourseError, Step, attempt_passes, course_state,
                           course_lesson_ids, load_course, next_in_unit, pick_version)
@@ -80,6 +80,7 @@ def state() -> dict:
     st.session_state.setdefault("open_attempts", {})
     st.session_state.setdefault("outputs", {})
     st.session_state.setdefault("hint_texts", {})
+    st.session_state.setdefault("coach_threads", {})  # thread id -> [coach.Turn]
     return st.session_state
 
 
@@ -137,6 +138,82 @@ def show_lesson(lesson) -> None:
         st.markdown(lesson.answers)
 
 
+def ai_toggle() -> bool:
+    """The sidebar switch for AI help. Remembered here, because Streamlit forgets a widget's
+    value when a page doesn't show it."""
+    have_creds = ai_hints.credentials_present()
+    on = st.toggle("AI help", value=have_creds and s.get("ai_wanted", True), key="ai_hints",
+                   disabled=not have_creds,
+                   help="Claude writes the nudge and concept hints, and answers when you're stuck. It never "
+                        "sees the answer, writes your code or grades you. The skeleton hint stays hand-written.")
+    if have_creds:
+        s["ai_wanted"] = on
+    else:
+        st.caption("Off: no Anthropic key found. Add your own key to the macOS Keychain (README, "
+                   "'AI help: bring your own key'), then restart with start-tutor.command. "
+                   "Hand-written hints and questions are used meanwhile.")
+    return on
+
+
+def coach_panel(thread_id: str, kind: str, starters: dict[str, str], ai_on: bool, caption: str,
+                ask, on_ai_reply=None) -> None:
+    """The "I'm stuck" panel. ask(thread, text, starter) returns the coach's turn."""
+    thread: list[coach.Turn] = s.coach_threads.setdefault(thread_id, [])
+    if not (thread or s.get(f"stuck_{thread_id}")):
+        if st.button("🙋 I'm stuck", key="stuck"):
+            s[f"stuck_{thread_id}"] = True
+            st.rerun()
+        return
+    with st.container(border=True):
+        st.markdown("**🙋 I'm stuck**")
+        st.caption(caption)
+        for t in thread:
+            with st.chat_message("user" if t.role == "you" else "assistant"):
+                st.markdown(t.text)
+                if t.note:
+                    st.caption(f"AI reply not used: {t.note}. Here are some questions to ask yourself instead.")
+        said = starter = None
+        cols = st.columns(2)  # two to a row, so the labels fit
+        for i, (sid, label) in enumerate(starters.items()):
+            if cols[i % 2].button(label, key=f"starter_{sid}", width="stretch"):
+                said, starter = label, sid
+        typed = st.chat_input("Say where you're stuck, or answer the coach" if ai_on else
+                              "Pick one above. Typing needs AI help.", key="coach_say", disabled=not ai_on,
+                              max_chars=coach.MAX_MESSAGE_CHARS)
+        said = typed or said
+        if said and said.strip():
+            with st.spinner("Thinking..." if ai_on else "Loading..."):
+                answer_turn = ask(thread, said, None if typed else starter)
+            if answer_turn.source == "ai" and on_ai_reply:
+                on_ai_reply()
+            thread += [coach.Turn("you", said), answer_turn]
+            st.rerun()
+
+
+def lesson_coach(lesson, track: str, ai_on: bool) -> None:
+    """The coach for a lesson, on the lesson's own page. Spoken concepts have no AI help."""
+    if track == "concept":
+        return
+    unit = next((u for u in units if u.lesson == lesson.skill_id), None)
+    pids = [x.ref for x in unit.problem_steps] if unit else [p for k in skills if k.id == lesson.skill_id
+                                                             for p in k.problem_ids]
+    unfinished = [a for pid in pids for vid in (pid, *(v.id for v in by_id[pid].variants))
+                  if vid in s.open_attempts for a in [log.get(s.open_attempts[vid])]
+                  if not (a.solved or a.revealed)]
+
+    def count() -> None:
+        for a in unfinished:
+            log.coach(a.attempt_id)
+    coach_panel(
+        f"lesson:{lesson.skill_id}", "lesson", coach.LESSON_STARTERS, ai_on,
+        ("You have an unfinished problem on this lesson, so an AI reply here counts as help on it."
+         if unfinished else "Ask about the lesson. This doesn't count as help on any problem."),
+        lambda thread, text, starter: coach.reply(
+            thread, text, kind="lesson", context=coach.lesson_context(lesson), use_ai=ai_on, starter=starter,
+            secrets=tuple(x for pid in pids for x in coach.answers(by_id[pid]))),
+        on_ai_reply=count if unfinished else None)
+
+
 def show_lessons() -> None:
     with st.sidebar:
         # Path order first, then the lessons that aren't on the path.
@@ -144,6 +221,8 @@ def show_lessons() -> None:
         sid = sticky(st.selectbox, "Lesson", ids, "lesson_pick",
                      format_func=lambda i: f"{'✅' if i in lessons_read else '◻️'} {lessons[i].title}")
         st.caption(f"{len(lessons_read & set(ids))} of {len(ids)} read")
+        st.divider()
+        ai_on = ai_toggle()
     lesson = lessons[sid]
     st.title(lesson.title)
     track, name = next(((u.track, f"{STAGE_NAMES[u.stage]} · {u.name}") for u in units if u.lesson == sid),
@@ -153,6 +232,7 @@ def show_lessons() -> None:
     if sid not in lessons_read and st.button("Mark as read", key="mark_read"):
         log.mark_lesson_read(sid)
         st.rerun()
+    lesson_coach(lesson, track, ai_on)
 
 
 learning_problems = {pid for k in skill_now.values()
@@ -276,7 +356,7 @@ def show_path_home() -> None:
                                      " 🔒 Opens when Foundation and Execution are passed or skipped."))
 
 
-def show_path_lesson(step: Step, unit) -> None:
+def show_path_lesson(step: Step, unit, ai_on: bool) -> None:
     lesson = lessons[step.ref]
     st.title(lesson.title)
     st.caption(f"{STAGE_NAMES[unit.stage]} · {unit.name} · about {lesson.minutes} min")
@@ -293,6 +373,7 @@ def show_path_lesson(step: Step, unit) -> None:
                                  help="Goes straight to the problems. Passing them passes the unit."):
         open_step(unit.problem_steps[0])
         st.rerun()
+    lesson_coach(lesson, unit.track, ai_on)
 
 
 def show_progress() -> None:
@@ -323,7 +404,7 @@ def show_progress() -> None:
 
     c = st.columns(4)
     c[0].metric("Clean solves", pct(o, o.clean),
-                help="Right on the first submit, no hints, no reveal, under 5:00.")
+                help="Right on the first submit, no hints or coach help, no reveal, under 5:00.")
     c[1].metric("Right on first submit", pct(o, o.first_try))
     c[2].metric("Solved under 5:00", "–" if o.under_pct is None else f"{o.under_pct:g}%",
                 help="Untimed learning steps on the path don't count here.")
@@ -334,7 +415,7 @@ def show_progress() -> None:
     c[2].metric("Streak", f"{prog.current_streak} day(s)", help=f"Longest: {prog.longest_streak}")
     c[3].metric("Drill queue", f"{prog.queue_due} due", help=f"{prog.queue_size} in the queue")
     st.caption(f"{o.attempts} graded attempt(s) over {prog.days_practiced} day(s) · "
-               f"{o.hints} hint(s) used · {o.reveals} answer(s) revealed")
+               f"{o.hints} hint(s) used · {o.coach} coach repl{'y' if o.coach == 1 else 'ies'} · {o.reveals} answer(s) revealed")
 
     def table(groups, label):
         return pd.DataFrame([{label: g.name, "Attempts": g.attempts, "First submit": pct(g, g.first_try),
@@ -403,7 +484,10 @@ if mode == "path":
                 open_step(x)
                 st.rerun()
     if step.kind == "lesson":
-        show_path_lesson(step, unit)
+        with st.sidebar:
+            st.divider()
+            ai_on = ai_toggle()
+        show_path_lesson(step, unit, ai_on)
         st.stop()
 
 with st.sidebar:
@@ -481,14 +565,7 @@ with st.sidebar:
                    + (f" · best {clock(best)}" if best is not None else ""))
 
     st.divider()
-    have_creds = ai_hints.credentials_present()
-    ai_on = st.toggle("AI hints", value=have_creds, key="ai_hints", disabled=not have_creds,
-                      help="Claude writes the nudge and concept hints from your approach and code. "
-                           "It never sees the answer or grades you. The skeleton hint stays hand-written.")
-    if not have_creds:
-        st.caption("Off: no Anthropic key found. Add your own key to the macOS Keychain (README, "
-                   "'AI hints: bring your own key'), then restart with start-tutor.command. "
-                   "Hand-written hints are used meanwhile.")
+    ai_on = ai_toggle()
 
 # --- end-of-session summary ---------------------------------------------------------------
 if mode == "today" and session_complete:
@@ -564,7 +641,7 @@ untimed = bool(step and step.untimed)
 if step:
     st.caption({"check": "Check: solve it without revealing the answer. Hints are fine, and there's no timer.",
                 "guided": "Guided: solve it without revealing the answer. Use hints as you need them; no timer.",
-                "independent": "On your own: solve it with no hints and no reveal. Extra submits are fine."}[step.kind])
+                "independent": "On your own: solve it with no hints, no AI coach and no reveal. Extra submits are fine."}[step.kind])
     if unit.lesson:
         with st.expander(f"📖 Lesson: {lessons[unit.lesson].title}"):
             show_lesson(lessons[unit.lesson])
@@ -704,7 +781,7 @@ reveal_clicked = b4.button("Reveal answer", key="reveal",
                                 "answer is at the bottom of the page.", width="stretch")
 # On the path, a try that used help moves on to another version instead of starting this one over.
 new_clicked = b5.button("New attempt", key="new", width="stretch",
-                        disabled=step is not None and (attempt.hints_used > 0 or attempt.submissions > 0))
+                        disabled=step is not None and (attempt.helped or attempt.submissions > 0))
 
 try:
     if run_clicked:
@@ -753,6 +830,23 @@ for i in range(attempt.hints_used):
     st.markdown(f"**Hint {i + 1} · {HINT_LEVELS[i]}{' · AI' if h.source == 'ai' else ''}:** {h.text}")
     if h.note:
         st.caption(f"AI hint not used: {h.note}. Showing the hand-written one.")
+
+if not is_concept:
+    coach_panel(
+        f"problem:{attempt_id}", problem.track, coach.PROBLEM_STARTERS, ai_on,
+        ("You've finished this one, so talking it over doesn't count as help." if attempt.solved or attempt.revealed
+         else ("Until you lock in an approach, keep to what the question means. " if locked else "")
+         + ("Each AI reply counts as help, like a hint."
+            + (" On your own: it means passing this step takes another version." if step and step.kind == "independent"
+               else "")
+            if ai_on else "With AI help off, you get questions to ask yourself. They don't count as help.")),
+        lambda thread, text, starter: coach.reply(
+            thread, text, kind=problem.track, use_ai=ai_on, starter=starter, secrets=coach.answers(problem),
+            last_result=out["grade"].summary if "grade" in out else None,
+            context=coach.problem_context(problem, prompt, tables, function, attempt.explain_text or "", code,
+                                          out["grade"].summary if "grade" in out else None)),
+        on_ai_reply=lambda: log.coach(attempt_id))
+
 
 def case_table(cases, only_failures: bool):
     rows = [{"test": c.index, "result": "✅" if c.passed else "❌",
@@ -804,7 +898,7 @@ if attempt.solved:
         f"{attempt.submissions} submits"
     st.success((f"Solved · {first} · " if attempt.untimed else
                 f"Solved in {clock(attempt.seconds_to_solve)} · {first} · ")
-               + f"{attempt.hints_used} hint(s){' · answer revealed' if attempt.revealed else ''}")
+               + f"{attempt.hints_used} hint(s){' · coach help' if attempt.coach_replies else ''}{' · answer revealed' if attempt.revealed else ''}")
 
 if step and (attempt.solved or attempt.revealed):
     if step.key in course.unit(unit.id).done:
@@ -816,7 +910,7 @@ if step and (attempt.solved or attempt.revealed):
             open_step(following or (None if unit_now.passed else step))
             st.rerun()
     else:
-        st.info("You solved this one with hints. Try another version without them to pass this step."
+        st.info("You solved this one with help. Try another version without hints or the coach to pass this step."
                 if attempt.solved and not attempt.revealed else
                 "Seeing the answer doesn't pass this step. Re-read the lesson, then try another version.")
         c1, c2 = st.columns(2)

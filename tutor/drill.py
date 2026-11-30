@@ -1,7 +1,7 @@
 """The repeat-drill queue: drill a problem until you solve it cleanly.
 
-A *clean* solve is right on the first submit, with no hints, no reveal, and under the
-5-minute target (untimed learning steps on the path have no target). A problem enters the
+A *clean* solve is right on the first submit, with no hints or coach help, no reveal,
+and under the 5-minute target (untimed learning steps on the path have no target). A problem enters the
 queue when your latest attempt at it (the original or any variant) wasn't clean, including
 one you started and never solved. It leaves the queue as soon as a later attempt is clean.
 
@@ -45,7 +45,7 @@ def over_target(a: Attempt) -> bool:
 
 
 def is_clean(a: Attempt) -> bool:
-    return (a.solved and bool(a.first_submit_correct) and a.hints_used == 0
+    return (a.solved and bool(a.first_submit_correct) and not a.helped
             and not a.revealed and not over_target(a))
 
 
@@ -58,6 +58,8 @@ def reasons(a: Attempt) -> tuple[str, ...]:
         out.append(f"{a.submissions} submits")
     if a.hints_used:
         out.append(f"{a.hints_used} hint{'s' if a.hints_used > 1 else ''}")
+    if a.coach_replies:
+        out.append("coach help")
     if a.revealed:
         out.append("answer revealed")
     if over_target(a):

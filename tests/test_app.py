@@ -542,7 +542,7 @@ def test_independent_step_needs_a_solve_without_hints(new_user):
     answer_open_problem(at, hint=True)           # guided: a hint is fine
     at.button(key="path_next").click().run()
     first = answer_open_problem(at, hint=True)   # independent: it isn't
-    assert any("solved this one with hints" in i.value for i in at.info) and not has(at, "path_next")
+    assert any("solved this one with help" in i.value for i in at.info) and not has(at, "path_next")
     assert at.button(key="new").disabled
     at.button(key="path_retry").click().run()
     assert answer_open_problem(at) != first and has(at, "path_next")
@@ -591,3 +591,109 @@ def test_a_foundation_check_shows_its_lesson_off_the_path(new_user):
     sql037 = next(sb for sb in at.selectbox if any("Large live deployments" in o for o in sb.options))
     sql037.set_value(next(o for o in sql037.options if "Large live deployments" in o)).run()
     assert any("SQL: choosing rows and columns" in e.label for e in at.expander)
+
+
+# --- I'm stuck --------------------------------------------------------------------------------
+
+def coach_on(at, monkeypatch, text="Which rows would an inner join drop?"):
+    calls = []
+
+    def fake_ask(system, messages, client=None):
+        calls.append((system, messages))
+        return text
+    monkeypatch.setattr(ai_hints, "credentials_present", lambda: True)
+    monkeypatch.setattr(ai_hints, "ask", fake_ask)
+    at.run()
+    at.toggle(key="ai_hints").set_value(True).run()
+    return calls
+
+
+def test_stuck_without_a_key_asks_hand_written_questions_and_is_free(app):
+    started(app)
+    app.button(key="stuck").click().run()
+    assert app.chat_input(key="coach_say").disabled
+    app.button(key="starter_start").click().run()
+    assert any("Which table has one row" in m.value for m in app.markdown)
+    assert not app.exception and AttemptLog(paths.ATTEMPTS_DB).history()[-1].coach_replies == 0
+
+
+def test_stuck_conversation_counts_as_help(app, monkeypatch):
+    calls = coach_on(app, monkeypatch)
+    explained(app)
+    area(app, "sql_").input(WRONG)
+    app.button(key="submit").click().run()
+    app.button(key="stuck").click().run()
+    app.button(key="starter_wrong").click().run()
+    assert any(m.value == "Which rows would an inner join drop?" for m in app.markdown)
+    app.chat_input(key="coach_say").set_value("The ones with no match?").run()
+    assert not app.exception and len(calls) == 2
+    sent = calls[1][1]
+    assert [m["role"] for m in sent] == ["user", "assistant", "user"]
+    assert WRONG in sent[-1]["content"] and "Expected 42 rows" in sent[-1]["content"]
+    assert "NOT EXISTS" not in str(sent) and "IS NULL" not in str(sent)
+    area(app, "sql_").input(RIGHT)
+    app.button(key="submit").click().run()
+    a = AttemptLog(paths.ATTEMPTS_DB).history()[-1]
+    assert a.solved and a.coach_replies == 2
+    assert any("coach help" in m.value for m in app.success)
+    app.chat_input(key="coach_say").set_value("Why does it work?").run()
+    assert AttemptLog(paths.ATTEMPTS_DB).history()[-1].coach_replies == 2  # free once solved
+
+
+def test_a_leaky_reply_is_never_shown(app, monkeypatch):
+    leak = "Use SELECT c.customer_id FROM customers c LEFT JOIN deployments."
+    coach_on(app, monkeypatch, leak)
+    started(app)
+    app.button(key="stuck").click().run()
+    app.button(key="starter_start").click().run()
+    assert not any(leak in m.value for m in app.markdown)
+    assert any("held back" in c.value for c in app.caption)
+    assert AttemptLog(paths.ATTEMPTS_DB).history()[-1].coach_replies == 0
+
+
+def test_no_coach_on_spoken_concepts(app):
+    app.radio(key="track").set_value("concept").run()
+    started(app)
+    assert not has(app, "stuck")
+
+
+def test_lesson_coach_is_free_until_its_problem_is_open(new_user, monkeypatch):
+    at = new_user
+    at.button(key="continue").click().run()
+    calls = coach_on(at, monkeypatch, "AND binds tighter than OR. What does that do to the first condition?")
+    at.button(key="stuck").click().run()
+    at.button(key="starter_explain").click().run()
+    assert not at.exception and "Lesson: SQL: choosing rows and columns" in calls[0][1][0]["content"]
+    assert any("AND binds tighter" in m.value for m in at.markdown)
+    at.button(key="lesson_done").click().run()
+    started(at)
+    assert AttemptLog(paths.ATTEMPTS_DB).history()[-1].coach_replies == 0
+    at.button(key="step_f-sql-select/lesson/f-sql-select").click().run()
+    at.button(key="starter_when").click().run()
+    assert AttemptLog(paths.ATTEMPTS_DB).history()[-1].coach_replies == 1
+
+
+def test_coach_help_on_an_independent_step_needs_another_version(new_user, monkeypatch):
+    at = new_user
+    at.button(key="skip_stage_foundation").click().run()
+    at.button(key="continue").click().run()
+    at.button(key="lesson_skip").click().run()
+    answer_open_problem(at)
+    at.button(key="path_next").click().run()
+    coach_on(at, monkeypatch)
+    started(at)
+    at.button(key="stuck").click().run()
+    at.button(key="starter_question").click().run()
+    area(at, "explain_").input(APPROACH)
+    at.button(key="lock").click().run()
+    p = next(p for p in load_problems() if p.id == AttemptLog(paths.ATTEMPTS_DB).history()[-1].problem_id)
+    area(at, "sql_").input(p.reference)
+    at.button(key="submit").click().run()
+    assert any("solved this one with help" in i.value for i in at.info) and not has(at, "path_next")
+
+
+def test_library_lessons_have_the_coach_but_concepts_do_not(fresh):
+    goto(fresh, "lessons")
+    assert has(fresh, "stuck")
+    fresh.selectbox(key="lesson_pick").set_value("c-apis").run()
+    assert not fresh.exception and not has(fresh, "stuck")

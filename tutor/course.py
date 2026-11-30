@@ -7,7 +7,7 @@ When a step is done:
   lesson       you pressed "I've read it" (or "I know this").
   check        solved without revealing the answer. Hints and extra submits are fine. No timer.
   guided       the same rule as a check.
-  independent  solved with no hints and no reveal. Extra submits are fine.
+  independent  solved with no hints, no AI coach replies and no reveal. Extra submits are fine.
 
 Unlocking is in order: a unit opens when every unit before it is passed or skipped, and a
 stage opens when every unit of the stage before it is. You can skip a lesson, a unit or a
@@ -192,7 +192,7 @@ def load_course(problems: list[Problem], lesson_ids: set[str], path: Path = COUR
 def attempt_passes(kind: str, a: Attempt) -> bool:
     if not a.solved or a.revealed:
         return False
-    return kind != "independent" or a.hints_used == 0
+    return kind != "independent" or not a.helped
 
 
 def step_done(step: Step, attempts: list[Attempt], lessons_read: set[str]) -> bool:

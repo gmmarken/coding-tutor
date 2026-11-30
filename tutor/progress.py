@@ -5,7 +5,8 @@
 
 An attempt counts once it has at least one graded submit. Started-and-abandoned
 attempts are left out of the accuracy and time numbers (they still drive the drill
-queue). "Clean" means right on the first submit, no hints, no reveal, under 5:00.
+queue). "Clean" means right on the first submit, no hints or coach help, no
+reveal, under 5:00.
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ class Group:
     clean: int
     under_target: int
     hints: int
+    coach: int
     reveals: int
     median_seconds: float | None
     timed: int = 0            # attempts the 5-minute target applies to
@@ -73,6 +75,7 @@ def _group(name: str, attempts: list[Attempt]) -> Group:
         clean=sum(is_clean(a) for a in attempts),
         under_target=sum(a.solved and a.seconds_to_solve <= TARGET_SECONDS for a in timed),
         hints=sum(a.hints_used for a in attempts),
+        coach=sum(a.coach_replies for a in attempts),
         reveals=sum(a.revealed for a in attempts),
         median_seconds=statistics.median(times) if times else None,
         timed=len(timed),
@@ -163,11 +166,11 @@ def proof_log(p: Progress, today: date) -> str:
         f"{p.problems_clean} solved cleanly at least once",
         f"- **Attempts:** {o.attempts} · right on the first submit {_pct(o, o.first_try)} · "
         f"clean {_pct(o, o.clean)} · solved under 5:00 {_under(o)}",
-        f"- **Median solve time:** {clock(o.median_seconds)} · hints used {o.hints} · "
+        f"- **Median solve time:** {clock(o.median_seconds)} · hints used {o.hints} · coach replies {o.coach} · "
         f"answers revealed {o.reveals}",
         f"- **Drill queue:** {p.queue_size} problem(s), {p.queue_due} due now",
         "",
-        "Clean = right on the first submit, no hints, no reveal, under 5:00. "
+        "Clean = right on the first submit, no hints or coach help, no reveal, under 5:00. "
         "Graded by result-set comparison; no AI involved in grading.",
         "",
         "## By topic",

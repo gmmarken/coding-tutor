@@ -31,8 +31,8 @@ Each step builds on the one before it.
     and the modes cut to Path, Practice, Library and Progress. Uses the existing content.
 13. ✅ **Foundation content:** 18 short one-idea lessons, each with its own check and variant,
     from SELECT and basic Python to joins, dates and pandas. No lesson's code answers any problem.
-14. **"I'm stuck" help:** coaching with follow-up questions on problems and lessons, with the
-    same answer-leak check.
+14. ✅ **"I'm stuck" help:** coaching with follow-up questions on problems and lessons, with the
+    answer-leak check, a check for verdicts, and hand-written questions when there's no key.
 15. **Execution content:** smaller topic lessons, and multi-step projects.
 16. **Test stage:** the difficulty ramp, timed mocks, capstones and more hard problems.
 
@@ -72,7 +72,7 @@ and doesn't count against you. **New attempt** starts the problem over.
 | Stage | Each unit | A step passes when |
 |---|---|---|
 | **Foundation** | a lesson, then checks on it, no timer | you solve it without revealing the answer (hints are fine) |
-| **Execution** | a lesson, a guided problem, then problems on your own | guided: same as a check; on your own: no hints, no reveal (extra submits are fine) |
+| **Execution** | a lesson, a guided problem, then problems on your own | guided: same as a check; on your own: no hints, no AI coach, no reveal (extra submits are fine) |
 | **Test** | practice only, the mixed session below | open-ended |
 
 Units unlock in order. A miss sends you back to the lesson and a different version. You can
@@ -98,7 +98,7 @@ what's next in each skill, and which new skill unlocks next (and what it's waiti
 can download it as Markdown. Rules: `tutor/summary.py`.
 
 **Review queue** (Practice): any problem you didn't solve *cleanly* (right on the first
-submit, no hints, no reveal, under 5:00; untimed path steps have no time target) goes into the queue and stays there until you do.
+submit, no hints or coach help, no reveal, under 5:00; untimed path steps have no time target) goes into the queue and stays there until you do.
 It offers an untried hand-written variant straight away (a new question on the same skill),
 otherwise a retry of the version you did longest ago, due one day after your last attempt.
 Rules: `tutor/drill.py`. The first 30 SQL problems: `docs/sql-problem-plan.md`.
@@ -125,7 +125,20 @@ press **I've said it** to see the rubric. It stays hidden until then so it can't
 Tick only what you actually said. 4 of 5 points is a pass, and **Reveal** shows an example
 answer. Scoring is yours: no model is involved, and AI hints are off for this track.
 
-**AI hints** (sidebar toggle): with an Anthropic API key, Claude writes the *nudge* and
+**I'm stuck** (on every SQL and Python problem, and their lessons): say where you're stuck, or
+pick a button. Claude answers in a few sentences and asks you a follow-up question, and you can
+keep talking (8 replies at most). It sees the question, your approach, your code and the last
+grader result, or the lesson. It never sees an answer, writes code or says whether you're right.
+A reply with code in it, part of the answer (even spread over several replies) or a verdict isn't
+shown. Then, or with no key, you get hand-written questions to ask yourself instead.
+
+An AI reply on a problem counts as help, like a hint: not a clean solve, and it doesn't pass an
+on-your-own step. It's free after you've solved it, and on a lesson, unless one of that lesson's
+problems is open and unfinished. The hand-written questions are always free. Before you lock in
+an approach, the coach is told to talk only about what the question means. Rules:
+`tutor/coach.py`.
+
+**AI hints** (the sidebar's **AI help** switch): with an Anthropic API key, Claude writes the *nudge* and
 *concept* hints from your explanation, your code and the last grader result. It never sees
 the answer and never grades. Every AI hint passes a code-leak check before it's shown;
 anything that fails, an API error, or no key falls back to the hand-written hint. The
@@ -133,7 +146,7 @@ anything that fails, an API error, or no key falls back to the hand-written hint
 `claude-opus-5-5` at low effort, with server-side refusal fallbacks on. They send the problem,
 your explanation and your code to the Anthropic API (the data is synthetic).
 
-### AI hints: bring your own key
+### AI help: bring your own key
 
 The app never reads a key from a file in this repo. It uses `ANTHROPIC_API_KEY` from the
 environment, or an `ant auth login` profile. On a Mac, the easiest safe setup is the Keychain:
@@ -196,6 +209,7 @@ most. Reveal unlocks only after a submit.
 | `tutor/concepts.py` | Rubric scoring for the spoken concept prompts. |
 | `tutor/skills.py` | Skill levels and the mixed session. |
 | `problems/skills.yaml` | Which problems belong to which skill, in teaching order. |
+| `tutor/coach.py` | The "I'm stuck" coach. |
 | `tutor/course.py`, `problems/course.yaml` | The path: stages, units, unlock and skip rules. |
 | `tutor/lessons.py`, `problems/lessons/` | Lessons, one per skill or path unit. |
 | `tutor/summary.py` | The end-of-session summary. |
