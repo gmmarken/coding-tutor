@@ -1,0 +1,46 @@
+id: py-024
+track: python
+topic: fundamentals/sets
+difficulty: easy
+title: New this month
+prompt: |
+  Write `new_customers(this_month, last_month)`. Both are lists of customer ids, and an
+  id can appear more than once. Return a sorted list of the ids that are in this_month
+  but not in last_month, each one once.
+function: new_customers
+starter: |
+  def new_customers(this_month, last_month):
+      ...
+solution: |
+  def new_customers(this_month, last_month):
+      return sorted(set(this_month) - set(last_month))
+tests:
+  - {args: [[7, 3, 7, 12], [3, 5]], expected: [7, 12]}
+  - {args: [[1, 2], [2, 1, 1]], expected: []}
+  - {args: [[], [4]], expected: []}
+  - {args: [[30, 4, 4, 100], []], expected: [4, 30, 100]}
+hints:
+  - "Say the question as one sentence about two groups. Which group do you start from, and what do you take away?"
+  - Sets remove the repeats, and subtracting one set from another keeps what's only in the first. A set has no order, so sort it at the end.
+  - |
+    def new_customers(this_month, last_month):
+        return ___(set(___) - set(___))
+variants:
+  - id: py-024-v1
+    prompt: |
+      Write `on_both_lists(trained, certified)`. Both are lists of names, and a name can
+      appear more than once. Return a sorted list of the names that are on both lists,
+      each one once.
+    function: on_both_lists
+    starter: |
+      def on_both_lists(trained, certified):
+          ...
+    solution: |
+      def on_both_lists(trained, certified):
+          return sorted(set(trained) & set(certified))
+    tests:
+      - {args: [["Sam", "Ada", "Sam"], ["Lee", "Sam", "Ada"]], expected: ["Ada", "Sam"]}
+      - {args: [["Kim"], ["Lee"]], expected: []}
+      - {args: [[], ["Lee"]], expected: []}
+      - {args: [["Zoe", "Bo", "Zoe", "Cy"], ["Cy", "Zoe"]], expected: ["Cy", "Zoe"]}
+tags: [sets, difference, intersection]

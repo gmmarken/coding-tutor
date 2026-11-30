@@ -25,16 +25,16 @@ A **DataFrame** is a table; each column is a **Series**. The moves you'll use mo
 
 ## Worked example
 
-> Tickets have a hand-typed `priority`. Return a DataFrame with `priority` (cleaned) and
-> `tickets` (the count).
+> Customers have a hand-typed `region`. Return a DataFrame with `region` (cleaned) and
+> `customers` (the count).
 
 ```python
 import pandas as pd
 
-def tickets_by_priority(tickets):
-    clean = tickets["priority"].str.strip().str.upper()    # a Series
-    counts = clean.value_counts()                            # Series: index = priority
-    return counts.rename_axis("priority").reset_index(name="tickets")
+def customers_by_region(customers):
+    clean = customers["region"].str.strip().str.upper()    # a Series
+    counts = clean.value_counts()                            # Series: index = region
+    return counts.rename_axis("region").reset_index(name="customers")
 ```
 
 Say it out loud: *clean the column, count each value, then turn the counts (a Series) back

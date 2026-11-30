@@ -1,0 +1,66 @@
+id: py-028
+track: python
+topic: pandas/groupby
+difficulty: easy
+title: Live seats per product in pandas
+prompt: |
+  `deployments` is a DataFrame with columns deployment_id, product, status and seats.
+  Write `live_seats(deployments)` that returns a DataFrame with the columns product and
+  total_seats, adding up the seats of live deployments (status "live") for each product.
+  Products with no live deployment are left out. Row order doesn't matter.
+function: live_seats
+order_matters: false
+starter: |
+  import pandas as pd
+
+  def live_seats(deployments):
+      ...
+solution: |
+  import pandas as pd
+
+  def live_seats(deployments):
+      live = deployments[deployments["status"] == "live"]
+      return live.groupby("product")["seats"].sum().reset_index(name="total_seats")
+tests:
+  - args:
+      - {df: [{deployment_id: 1, product: Atlas, status: live, seats: 50}, {deployment_id: 2, product: Atlas, status: live, seats: 25}, {deployment_id: 3, product: Beacon, status: live, seats: 10}, {deployment_id: 4, product: Atlas, status: churned, seats: 100}]}
+    expected: {df: [{product: Atlas, total_seats: 75}, {product: Beacon, total_seats: 10}]}
+  - args:
+      - {df: [{deployment_id: 5, product: Compass, status: cancelled, seats: 5}, {deployment_id: 6, product: Beacon, status: live, seats: 250}]}
+    expected: {df: [{product: Beacon, total_seats: 250}]}
+hints:
+  - "Four steps: filter, group, calculate, and get the result back into a table."
+  - groupby gives a Series whose index is the product. reset_index(name=...) turns it into a table and names the numbers.
+  - |
+    import pandas as pd
+
+    def live_seats(deployments):
+        live = deployments[___]
+        return live.groupby(___)[___].___().reset_index(name=___)
+variants:
+  - id: py-028-v1
+    prompt: |
+      `tickets` is a DataFrame with columns ticket_id, customer_id and status. Write
+      `open_per_customer(tickets)` that returns a DataFrame with the columns customer_id
+      and open_tickets, counting the open tickets (status "open") of each customer.
+      Customers with no open ticket are left out. Row order doesn't matter.
+    function: open_per_customer
+    starter: |
+      import pandas as pd
+
+      def open_per_customer(tickets):
+          ...
+    solution: |
+      import pandas as pd
+
+      def open_per_customer(tickets):
+          open_rows = tickets[tickets["status"] == "open"]
+          return open_rows.groupby("customer_id").size().reset_index(name="open_tickets")
+    tests:
+      - args:
+          - {df: [{ticket_id: 1, customer_id: 10, status: open}, {ticket_id: 2, customer_id: 10, status: open}, {ticket_id: 3, customer_id: 11, status: closed}, {ticket_id: 4, customer_id: 12, status: open}]}
+        expected: {df: [{customer_id: 10, open_tickets: 2}, {customer_id: 12, open_tickets: 1}]}
+      - args:
+          - {df: [{ticket_id: 7, customer_id: 5, status: open}, {ticket_id: 8, customer_id: 5, status: closed}]}
+        expected: {df: [{customer_id: 5, open_tickets: 1}]}
+tags: [pandas, groupby, reset-index]

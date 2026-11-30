@@ -1,0 +1,69 @@
+id: py-027
+track: python
+topic: pandas/filter
+difficulty: easy
+title: Big live deployments in pandas
+prompt: |
+  `deployments` is a DataFrame with columns deployment_id, product, status and seats.
+  Write `big_live(deployments)` that returns a DataFrame with the columns deployment_id
+  and seats, for the deployments whose status is "live" and that have at least 100
+  seats. Row order doesn't matter.
+function: big_live
+order_matters: false
+starter: |
+  import pandas as pd
+
+  def big_live(deployments):
+      ...
+solution: |
+  import pandas as pd
+
+  def big_live(deployments):
+      mask = (deployments["status"] == "live") & (deployments["seats"] >= 100)
+      return deployments[mask][["deployment_id", "seats"]]
+tests:
+  - args:
+      - {df: [{deployment_id: 1, product: Atlas, status: live, seats: 250}, {deployment_id: 2, product: Beacon, status: churned, seats: 250}, {deployment_id: 3, product: Atlas, status: live, seats: 50}, {deployment_id: 4, product: Compass, status: live, seats: 100}]}
+    expected: {df: [{deployment_id: 1, seats: 250}, {deployment_id: 4, seats: 100}]}
+  - args:
+      - {df: [{deployment_id: 8, product: Atlas, status: live, seats: 101}]}
+    expected: {df: [{deployment_id: 8, seats: 101}]}
+  - args:
+      - {df: [{deployment_id: 5, product: Beacon, status: live, seats: 5}, {deployment_id: 6, product: Beacon, status: cancelled, seats: 100}, {deployment_id: 7, product: Beacon, status: live, seats: 500}]}
+    expected: {df: [{deployment_id: 7, seats: 500}]}
+hints:
+  - Two conditions on the rows, then two columns. Do the rows first.
+  - Each comparison gives a Series of True and False. Join them with & and put each one in parentheses. Double brackets pick several columns.
+  - |
+    import pandas as pd
+
+    def big_live(deployments):
+        mask = (deployments[___] == ___) & (deployments[___] ___ 100)
+        return deployments[___][[___, ___]]
+variants:
+  - id: py-027-v1
+    prompt: |
+      `tickets` is a DataFrame with columns ticket_id, priority, category and status.
+      Write `urgent_open(tickets)` that returns a DataFrame with the columns ticket_id and
+      category, for the tickets whose status is "open" and whose priority is "P1" or "P2".
+      Row order doesn't matter.
+    function: urgent_open
+    starter: |
+      import pandas as pd
+
+      def urgent_open(tickets):
+          ...
+    solution: |
+      import pandas as pd
+
+      def urgent_open(tickets):
+          mask = (tickets["status"] == "open") & tickets["priority"].isin(["P1", "P2"])
+          return tickets[mask][["ticket_id", "category"]]
+    tests:
+      - args:
+          - {df: [{ticket_id: 1, priority: P1, category: bug, status: open}, {ticket_id: 2, priority: P2, category: access, status: closed}, {ticket_id: 3, priority: P3, category: bug, status: open}, {ticket_id: 4, priority: P2, category: billing, status: open}]}
+        expected: {df: [{ticket_id: 1, category: bug}, {ticket_id: 4, category: billing}]}
+      - args:
+          - {df: [{ticket_id: 9, priority: P1, category: outage, status: closed}, {ticket_id: 10, priority: P2, category: outage, status: open}]}
+        expected: {df: [{ticket_id: 10, category: outage}]}
+tags: [pandas, filter, mask]

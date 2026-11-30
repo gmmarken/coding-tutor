@@ -20,7 +20,7 @@ import duckdb
 from tutor.paths import ATTEMPTS_DB
 from tutor.problems import HINT_LEVELS, Problem
 
-SCHEMA_VERSION = 2  # 2: lessons_read
+SCHEMA_VERSION = 3  # 2: lessons_read; 3: path_skips, attempts.untimed
 MIN_EXPLAIN_WORDS = 8
 
 _SCHEMA = """
@@ -56,6 +56,11 @@ CREATE TABLE IF NOT EXISTS lessons_read (
     skill_id VARCHAR PRIMARY KEY,
     read_at  TIMESTAMP NOT NULL
 );
+CREATE TABLE IF NOT EXISTS path_skips (
+    unit_id    VARCHAR PRIMARY KEY,
+    skipped_at TIMESTAMP NOT NULL
+);
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS untimed BOOLEAN DEFAULT FALSE;
 """
 
 
@@ -79,6 +84,7 @@ class Attempt:
     first_submit_correct: bool | None
     solved_at: datetime | None
     seconds_to_solve: float | None
+    untimed: bool = False     # a learning step on the path: the 5-minute target doesn't apply
 
     @property
     def solved(self) -> bool:
@@ -121,14 +127,15 @@ class AttemptLog:
             return [Attempt(*r) for r in con.execute(sql + " ORDER BY attempt_id", params).fetchall()]
 
     # --- the practice loop -------------------------------------------------------------
-    def start(self, problem: Problem, variant_id: str | None = None, is_retry: bool = False) -> int:
+    def start(self, problem: Problem, variant_id: str | None = None, is_retry: bool = False,
+              untimed: bool = False) -> int:
         if variant_id and variant_id not in {v.id for v in problem.variants}:
             raise ValueError(f"{problem.id} has no variant {variant_id}")
         with self._con() as con:
             return con.execute(
-                "INSERT INTO attempts (problem_id, variant_id, track, is_retry, started_at) "
-                "VALUES (?, ?, ?, ?, ?) RETURNING attempt_id",
-                [problem.id, variant_id, problem.track, is_retry, self.now()]).fetchone()[0]
+                "INSERT INTO attempts (problem_id, variant_id, track, is_retry, started_at, untimed) "
+                "VALUES (?, ?, ?, ?, ?, ?) RETURNING attempt_id",
+                [problem.id, variant_id, problem.track, is_retry, self.now(), untimed]).fetchone()[0]
 
     def explain(self, attempt_id: int, text: str) -> None:
         words = len((text or "").split())
@@ -185,6 +192,21 @@ class AttemptLog:
     def lessons_read(self) -> set[str]:
         with self._con() as con:
             return {r[0] for r in con.execute("SELECT skill_id FROM lessons_read").fetchall()}
+
+    # --- the path: skipped units ----------------------------------------------------------
+    def skip_units(self, unit_ids) -> None:
+        with self._con() as con:
+            for uid in unit_ids:
+                con.execute("INSERT OR IGNORE INTO path_skips VALUES (?, ?)", [uid, self.now()])
+
+    def unskip_units(self, unit_ids) -> None:
+        with self._con() as con:
+            for uid in unit_ids:
+                con.execute("DELETE FROM path_skips WHERE unit_id = ?", [uid])
+
+    def skipped_units(self) -> set[str]:
+        with self._con() as con:
+            return {r[0] for r in con.execute("SELECT unit_id FROM path_skips").fetchall()}
 
     def reveal(self, attempt_id: int) -> None:
         a = self.get(attempt_id)

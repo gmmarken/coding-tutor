@@ -1,9 +1,9 @@
 """The repeat-drill queue: drill a problem until you solve it cleanly.
 
 A *clean* solve is right on the first submit, with no hints, no reveal, and under the
-5-minute target. A problem enters the queue when your latest attempt at it (the original
-or any variant) wasn't clean, including one you started and never solved. It leaves the
-queue as soon as a later attempt is clean.
+5-minute target (untimed learning steps on the path have no target). A problem enters the
+queue when your latest attempt at it (the original or any variant) wasn't clean, including
+one you started and never solved. It leaves the queue as soon as a later attempt is clean.
 
 What to retry:
 - a hand-written variant you haven't tried yet: due straight away (a new question, so
@@ -39,9 +39,14 @@ class DrillItem:
         return self.variant_id or self.problem_id
 
 
+def over_target(a: Attempt) -> bool:
+    """Solved, but too slowly. Untimed attempts (learning steps on the path) are never late."""
+    return a.solved and not a.untimed and (a.seconds_to_solve or 0) > TARGET_SECONDS
+
+
 def is_clean(a: Attempt) -> bool:
     return (a.solved and bool(a.first_submit_correct) and a.hints_used == 0
-            and not a.revealed and (a.seconds_to_solve or 0) <= TARGET_SECONDS)
+            and not a.revealed and not over_target(a))
 
 
 def reasons(a: Attempt) -> tuple[str, ...]:
@@ -55,7 +60,7 @@ def reasons(a: Attempt) -> tuple[str, ...]:
         out.append(f"{a.hints_used} hint{'s' if a.hints_used > 1 else ''}")
     if a.revealed:
         out.append("answer revealed")
-    if a.solved and (a.seconds_to_solve or 0) > TARGET_SECONDS:
+    if over_target(a):
         out.append("over 5:00")
     return tuple(out)
 

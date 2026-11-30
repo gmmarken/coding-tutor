@@ -21,24 +21,24 @@ Always ask: *what is one row after this join?* (one per customer? one per custom
 
 ## Worked example
 
-> Every customer with no deployment at all.
+> Every customer who has never opened a ticket.
 
-Plan out loud: *start from customers, attach deployments, keep the customers where nothing
+Plan out loud: *start from customers, attach tickets, keep the customers where nothing
 attached.*
 
 ```sql
 SELECT c.customer_id, c.company_name
 FROM customers AS c
-LEFT JOIN deployments AS d ON d.customer_id = c.customer_id
-WHERE d.deployment_id IS NULL
+LEFT JOIN tickets AS t ON t.customer_id = c.customer_id
+WHERE t.ticket_id IS NULL
 ```
 
-The same with `NOT EXISTS`, which reads as "customers for whom no deployment exists":
+The same with `NOT EXISTS`, which reads as "customers for whom no ticket exists":
 
 ```sql
 SELECT c.customer_id, c.company_name
 FROM customers AS c
-WHERE NOT EXISTS (SELECT 1 FROM deployments AS d WHERE d.customer_id = c.customer_id)
+WHERE NOT EXISTS (SELECT 1 FROM tickets AS t WHERE t.customer_id = c.customer_id)
 ```
 
 ## Traps

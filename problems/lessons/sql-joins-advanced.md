@@ -18,9 +18,9 @@ is quietly wrong: rows doubled, rows missing, or a filter that empties the table
 
 ## Worked example
 
-> Each customer's paid revenue and number of tickets, side by side.
+> Each customer's paid revenue and number of deployments, side by side.
 
-Plan out loud: *invoices and tickets are both "many per customer", so a direct join fans
+Plan out loud: *invoices and deployments are both "many per customer", so a direct join fans
 out. I'll get one row per customer from each, then join.*
 
 ```sql
@@ -29,14 +29,14 @@ WITH paid AS (
     FROM invoices WHERE status = 'paid'
     GROUP BY customer_id
 ),
-ticket_counts AS (
-    SELECT customer_id, COUNT(*) AS tickets
-    FROM tickets
+deployment_counts AS (
+    SELECT customer_id, COUNT(*) AS deployments
+    FROM deployments
     GROUP BY customer_id
 )
-SELECT p.customer_id, p.paid_revenue, t.tickets
+SELECT p.customer_id, p.paid_revenue, d.deployments
 FROM paid AS p
-JOIN ticket_counts AS t ON t.customer_id = p.customer_id
+JOIN deployment_counts AS d ON d.customer_id = p.customer_id
 ```
 
 And the NULL-safe "no ticket was ever filed against this deployment":

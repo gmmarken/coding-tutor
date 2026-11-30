@@ -1,0 +1,168 @@
+# The learning path: Foundation -> Execution -> Test, in teaching order.
+#
+# foundation: a lesson, then an immediate check on it. No timer. A check passes when it's
+#             solved without revealing the answer (hints are fine).
+# execution:  a lesson on a harder topic, a guided problem (hints are fine), then
+#             independent problems (no hints, no reveal).
+# The Test stage isn't listed here: it's mixed practice over every SQL and Python problem.
+#
+# No problem may be answered by any lesson's code (a test checks).
+# Spoken concepts are an optional track, off the path.
+
+foundation:
+  - id: f-sql-select
+    name: "SQL: choosing rows and columns"
+    track: sql
+    lesson: f-sql-select
+    checks: [sql-037]
+
+  - id: f-py-strings
+    name: "Python: functions and strings"
+    track: python
+    lesson: f-py-strings
+    checks: [py-021]
+
+  - id: f-sql-sorting
+    name: "SQL: sorting and top N"
+    track: sql
+    lesson: f-sql-sorting
+    checks: [sql-038]
+
+  - id: f-py-lists
+    name: "Python: lists and loops"
+    track: python
+    lesson: f-py-lists
+    checks: [py-022]
+
+  - id: f-sql-nulls
+    name: "SQL: missing values"
+    track: sql
+    lesson: f-sql-nulls
+    checks: [sql-039]
+
+  - id: f-py-dicts
+    name: "Python: dictionaries"
+    track: python
+    lesson: f-py-dicts
+    checks: [py-023]
+
+  - id: f-sql-case
+    name: "SQL: labels with CASE"
+    track: sql
+    lesson: f-sql-case
+    checks: [sql-040]
+
+  - id: f-py-sets
+    name: "Python: sets"
+    track: python
+    lesson: f-py-sets
+    checks: [py-024]
+
+  - id: f-sql-aggregates
+    name: "SQL: counting and totals"
+    track: sql
+    lesson: f-sql-aggregates
+    checks: [sql-041]
+
+  - id: f-py-functions
+    name: "Python: awkward input"
+    track: python
+    lesson: f-py-functions
+    checks: [py-025]
+
+  - id: f-sql-group-by
+    name: "SQL: one row per group"
+    track: sql
+    lesson: f-sql-group-by
+    checks: [sql-042]
+
+  - id: f-py-comprehensions
+    name: "Python: list comprehensions"
+    track: python
+    lesson: f-py-comprehensions
+    checks: [py-026]
+
+  - id: f-sql-having
+    name: "SQL: filtering groups"
+    track: sql
+    lesson: f-sql-having
+    checks: [sql-043]
+
+  - id: f-sql-inner-joins
+    name: "SQL: combining tables"
+    track: sql
+    lesson: f-sql-inner-joins
+    checks: [sql-044]
+
+  - id: f-py-pandas-filter
+    name: "pandas: choosing rows and columns"
+    track: python
+    lesson: f-py-pandas-filter
+    checks: [py-027]
+
+  - id: f-sql-left-joins
+    name: "SQL: keeping rows with no match"
+    track: sql
+    lesson: f-sql-left-joins
+    checks: [sql-045, sql-046]
+
+  - id: f-py-pandas-group
+    name: "pandas: totals per group"
+    track: python
+    lesson: f-py-pandas-group
+    checks: [py-028]
+
+  - id: f-sql-dates
+    name: "SQL: dates and months"
+    track: sql
+    lesson: f-sql-dates
+    checks: [sql-047]
+
+execution:
+  - id: e-sql-joins
+    name: SQL joins, advanced
+    track: sql
+    lesson: sql-joins-advanced
+    guided: [sql-016]
+    independent: [sql-029, sql-020]
+
+  - id: e-pandas
+    name: pandas
+    track: python
+    lesson: py-pandas
+    guided: [py-009]
+    independent: [py-008, py-010]
+
+  - id: e-sql-dates
+    name: SQL dates
+    track: sql
+    lesson: sql-dates
+    guided: [sql-027]
+    independent: [sql-007, sql-008]
+
+  - id: e-py-debugging
+    name: Reading and fixing code
+    track: python
+    lesson: py-debugging
+    guided: [py-014]
+    independent: [py-015]
+
+  - id: e-sql-windows
+    name: SQL window functions
+    track: sql
+    lesson: sql-windows
+    guided: [sql-032]
+    independent: [sql-010, sql-012]
+
+  - id: e-py-dsa
+    name: Easy algorithms
+    track: python
+    lesson: py-dsa
+    guided: [py-013]
+
+  - id: e-sql-dedup
+    name: SQL dedup and CTEs
+    track: sql
+    lesson: sql-dedup-ctes
+    guided: [sql-034]
+    independent: [sql-013, sql-028]

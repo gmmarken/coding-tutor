@@ -35,9 +35,14 @@ class Group:
     hints: int
     reveals: int
     median_seconds: float | None
+    timed: int = 0            # attempts the 5-minute target applies to
 
     def pct(self, n: int) -> float | None:
         return round(100 * n / self.attempts, 1) if self.attempts else None
+
+    @property
+    def under_pct(self) -> float | None:
+        return round(100 * self.under_target / self.timed, 1) if self.timed else None
 
 
 @dataclass(frozen=True)
@@ -58,17 +63,19 @@ class Progress:
 
 
 def _group(name: str, attempts: list[Attempt]) -> Group:
-    times = [a.seconds_to_solve for a in attempts if a.solved]
+    timed = [a for a in attempts if not a.untimed]  # untimed learning steps aren't raced
+    times = [a.seconds_to_solve for a in timed if a.solved]
     return Group(
         name=name,
         attempts=len(attempts),
         solved=sum(a.solved for a in attempts),
         first_try=sum(bool(a.first_submit_correct) for a in attempts),
         clean=sum(is_clean(a) for a in attempts),
-        under_target=sum(a.solved and a.seconds_to_solve <= TARGET_SECONDS for a in attempts),
+        under_target=sum(a.solved and a.seconds_to_solve <= TARGET_SECONDS for a in timed),
         hints=sum(a.hints_used for a in attempts),
         reveals=sum(a.revealed for a in attempts),
         median_seconds=statistics.median(times) if times else None,
+        timed=len(timed),
     )
 
 
@@ -132,6 +139,10 @@ def _pct(g: Group, n: int) -> str:
     return "–" if v is None else f"{v:g}%"
 
 
+def _under(g: Group) -> str:
+    return "–" if g.under_pct is None else f"{g.under_pct:g}%"
+
+
 def weakest(p: Progress, min_attempts: int = 2, limit: int = 3) -> list[Group]:
     """Topics with the lowest clean-solve rate, among topics tried at least twice."""
     tried = [g for g in p.by_topic if g.attempts >= min_attempts]
@@ -151,7 +162,7 @@ def proof_log(p: Progress, today: date) -> str:
         f"- **Coverage:** {p.problems_tried} of {p.problems_total} problems tried, "
         f"{p.problems_clean} solved cleanly at least once",
         f"- **Attempts:** {o.attempts} · right on the first submit {_pct(o, o.first_try)} · "
-        f"clean {_pct(o, o.clean)} · solved under 5:00 {_pct(o, o.under_target)}",
+        f"clean {_pct(o, o.clean)} · solved under 5:00 {_under(o)}",
         f"- **Median solve time:** {clock(o.median_seconds)} · hints used {o.hints} · "
         f"answers revealed {o.reveals}",
         f"- **Drill queue:** {p.queue_size} problem(s), {p.queue_due} due now",
@@ -166,7 +177,7 @@ def proof_log(p: Progress, today: date) -> str:
     ]
     for g in p.by_topic:
         lines.append(f"| {g.name} | {g.attempts} | {_pct(g, g.first_try)} | {_pct(g, g.clean)} | "
-                     f"{_pct(g, g.under_target)} | {clock(g.median_seconds)} |")
+                     f"{_under(g)} | {clock(g.median_seconds)} |")
     weak = weakest(p)
     if weak:
         lines += ["", "**Weakest topics (clean rate, 2+ attempts):** "

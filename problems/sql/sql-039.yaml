@@ -1,0 +1,34 @@
+id: sql-039
+track: sql
+topic: basics/nulls
+difficulty: easy
+title: Everyone except Avery's accounts
+prompt: |
+  Avery Chen's accounts were reviewed last week. List every other customer,
+  including customers with no account manager.
+
+  Return customer_id and manager, where manager is the account manager's name, or
+  'Unassigned' if there isn't one. Row order doesn't matter.
+tables: [customers]
+reference: |
+  SELECT customer_id, COALESCE(account_manager, 'Unassigned') AS manager
+  FROM customers
+  WHERE account_manager <> 'Avery Chen' OR account_manager IS NULL
+order_matters: false
+hints:
+  - Two kinds of customer belong in the answer. Which ones does a simple "is not Avery" filter miss?
+  - A NULL is neither equal to nor different from anything, so it needs its own IS NULL test. COALESCE swaps a NULL for a label.
+  - "SELECT customer_id, COALESCE(___, ___) AS manager FROM customers WHERE account_manager <> ___ OR account_manager ___"
+variants:
+  - id: sql-039-v1
+    prompt: |
+      Marketing is done with retail. List every other customer, including customers
+      whose industry is missing.
+
+      Return customer_id and industry, showing 'unknown' where it's missing. The exact
+      value to leave out is 'retail'. Row order doesn't matter.
+    reference: |
+      SELECT customer_id, COALESCE(industry, 'unknown') AS industry
+      FROM customers
+      WHERE industry <> 'retail' OR industry IS NULL
+tags: [null, is-null, coalesce]

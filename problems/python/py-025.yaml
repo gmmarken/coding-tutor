@@ -1,0 +1,68 @@
+id: py-025
+track: python
+topic: fundamentals/edge-cases
+difficulty: easy
+title: Average of the known values
+prompt: |
+  Write `average_known(values, digits=1)`. values is a list of numbers in which some may
+  be None. Return the average of the known values, rounded to `digits` decimal places.
+  Zero is a known value. If there are no known values, return None.
+function: average_known
+starter: |
+  def average_known(values, digits=1):
+      ...
+solution: |
+  def average_known(values, digits=1):
+      total, count = 0, 0
+      for value in values:
+          if value is not None:
+              total += value
+              count += 1
+      if count == 0:
+          return None
+      return round(total / count, digits)
+tests:
+  - {args: [[10, null, 20]], expected: 15.0}
+  - {args: [[]], expected: null}
+  - {args: [[null, null]], expected: null}
+  - {args: [[0, 10]], expected: 5.0}
+  - {args: [[1, 1, 2], 2], expected: 1.33}
+  - {args: [[1, 1, 2]], expected: 1.3}
+  - {args: [[0]], expected: 0.0}
+hints:
+  - "List the awkward inputs first: empty, all None, a zero. What should each one return?"
+  - Test with "is not None", because a plain "if value" also drops zeros. Count the known values, and return early if there are none.
+  - |
+    def average_known(values, digits=1):
+        total, count = 0, 0
+        for value in values:
+            if ___:
+                total += ___
+                count += ___
+        if ___:
+            return None
+        return round(___, ___)
+variants:
+  - id: py-025-v1
+    prompt: |
+      Write `percent(part, whole, digits=1)` that returns part as a percentage of whole,
+      rounded to `digits` decimal places: percent(1, 4) is 25.0. If either input is None,
+      or whole is 0, return None. A part of 0 is fine and gives 0.0.
+    function: percent
+    starter: |
+      def percent(part, whole, digits=1):
+          ...
+    solution: |
+      def percent(part, whole, digits=1):
+          if part is None or whole is None or whole == 0:
+              return None
+          return round(100 * part / whole, digits)
+    tests:
+      - {args: [1, 4], expected: 25.0}
+      - {args: [3, 0], expected: null}
+      - {args: [0, 8], expected: 0.0}
+      - {args: [null, 5], expected: null}
+      - {args: [5, null], expected: null}
+      - {args: [1, 3, 2], expected: 33.33}
+      - {args: [1, 3], expected: 33.3}
+tags: [functions, none, defaults, edge-cases]

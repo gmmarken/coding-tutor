@@ -19,20 +19,21 @@ are at risk?"). Interviewers watch whether you define the question before writin
 
 ## Worked example
 
-> Customers with more tickets than the average for their plan tier.
+> Customers who have paid more than the average for their plan tier.
 
-Plan: *ticket counts per customer first, then the tier average next to each, then filter.*
+Plan: *total paid per customer first, then the tier average next to each, then filter.*
 
 ```sql
-WITH counts AS (
-    SELECT c.customer_id, c.plan_tier, COUNT(*) AS ticket_count
+WITH paid AS (
+    SELECT c.customer_id, c.plan_tier, SUM(i.amount_usd) AS paid_usd
     FROM customers AS c
-    JOIN tickets AS t ON t.customer_id = c.customer_id
+    JOIN invoices AS i ON i.customer_id = c.customer_id
+    WHERE i.status = 'paid'
     GROUP BY c.customer_id, c.plan_tier
 )
-SELECT customer_id, plan_tier, ticket_count
-FROM (SELECT *, AVG(ticket_count) OVER (PARTITION BY plan_tier) AS tier_avg FROM counts)
-WHERE ticket_count > tier_avg
+SELECT customer_id, plan_tier, paid_usd
+FROM (SELECT *, AVG(paid_usd) OVER (PARTITION BY plan_tier) AS tier_avg FROM paid)
+WHERE paid_usd > tier_avg
 ```
 
 And dedup on the business key:

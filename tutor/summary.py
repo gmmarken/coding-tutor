@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from tutor.attempts import Attempt
-from tutor.drill import build_queue, is_clean
+from tutor.drill import build_queue, is_clean, over_target
 from tutor.problems import Problem
 from tutor.skills import Skill, SkillState, TodayItem, skill_states
 
@@ -82,7 +82,7 @@ def _outcome(a: Attempt | None) -> tuple[str, str]:
             bits.append(f"{a.submissions} submits")
         if a.hints_used:
             bits.append(f"{a.hints_used} hint{'s' if a.hints_used > 1 else ''}")
-        if (a.seconds_to_solve or 0) > 300:
+        if over_target(a):
             bits.append("over 5:00")
         return "help", ", ".join(bits)
     return "unsolved", f"{a.submissions} submit(s)"
@@ -106,7 +106,7 @@ def summarize_session(items: list[TodayItem], attempts: list[Attempt], created: 
                                     latest.seconds_to_solve if latest else None))
 
     level_ups = tuple((st.skill.name, level_label(st, start_levels.get(sid, 0)), st.label)
-                      for sid, st in states.items() if st.level > start_levels.get(sid, 0))
+                      for sid, st in states.items() if not st.skill.path_only and st.level > start_levels.get(sid, 0))
 
     queue = {q.problem_id: q for q in build_queue(problems, attempts)}
     reviews, seen = [], set()
@@ -117,11 +117,11 @@ def summarize_session(items: list[TodayItem], attempts: list[Attempt], created: 
 
     touched = list(dict.fromkeys(it.skill_id for it in items))
     next_steps = tuple((states[s].skill.name, states[s].label, states[s].next_step)
-                       for s in touched if states[s].started)
+                       for s in touched if states[s].started and not states[s].skill.path_only)
 
     next_new = None
     for s in skills:
-        if states[s.id].started or any(a.problem_id in s.problem_ids and a.submissions for a in attempts):
+        if s.path_only or states[s.id].started or any(a.problem_id in s.problem_ids and a.submissions for a in attempts):
             continue
         waiting = [skill_by_id[r].name for r in s.requires if states[r].level < 2]
         next_new = s.name + (f" (unlocks once {', '.join(waiting)} reach{'es' if len(waiting) == 1 else ''} "

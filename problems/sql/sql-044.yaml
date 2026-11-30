@@ -1,0 +1,36 @@
+id: sql-044
+track: sql
+topic: basics/inner-join
+difficulty: easy
+title: Which product had the outage?
+prompt: |
+  Tickets can name the deployment they're about (deployment_id). For each 'outage'
+  ticket that names one, show which product and environment it was.
+
+  Return ticket_id, product and environment. Row order doesn't matter.
+tables: [tickets, deployments]
+reference: |
+  SELECT t.ticket_id, d.product, d.environment
+  FROM tickets AS t
+  JOIN deployments AS d ON d.deployment_id = t.deployment_id
+  WHERE t.category = 'outage'
+order_matters: false
+hints:
+  - The result has one row per ticket. Which column says exactly which deployment a ticket is about?
+  - Both tables have customer_id and deployment_id. A customer can have several deployments, so joining on the customer pairs a ticket with all of them.
+  - "SELECT t.ticket_id, d.___, d.___ FROM tickets AS t JOIN deployments AS d ON d.___ = t.___ WHERE t.___ = 'outage'"
+variants:
+  - id: sql-044-v1
+    prompt: |
+      List the live staging deployments with the customer's company_name. Leave out
+      deployments whose customer isn't in the customers table any more.
+
+      Return deployment_id, company_name and product. Row order doesn't matter.
+      The exact values are 'live' and 'staging'.
+    tables: [customers, deployments]
+    reference: |
+      SELECT d.deployment_id, c.company_name, d.product
+      FROM deployments AS d
+      JOIN customers AS c ON c.customer_id = d.customer_id
+      WHERE d.status = 'live' AND d.environment = 'staging'
+tags: [inner-join, join-key]

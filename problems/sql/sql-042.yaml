@@ -1,0 +1,40 @@
+id: sql-042
+track: sql
+topic: basics/group-by
+difficulty: easy
+title: Tickets for each priority
+prompt: |
+  Count the tickets at each priority, and how many different customers opened them.
+  Priorities were typed by hand, so 'p2' and 'P2 ' both mean P2. Report them in upper
+  case with no spaces.
+
+  Return priority, ticket_count and customer_count. Row order doesn't matter.
+tables: [tickets]
+reference: |
+  SELECT UPPER(TRIM(priority)) AS priority,
+         COUNT(*) AS ticket_count,
+         COUNT(DISTINCT customer_id) AS customer_count
+  FROM tickets
+  GROUP BY UPPER(TRIM(priority))
+order_matters: false
+hints:
+  - There are four real priorities. How many rows does your query return?
+  - Clean the priority the same way in the SELECT and in the GROUP BY. And a customer can open several tickets, so count different customers.
+  - "SELECT UPPER(TRIM(___)) AS priority, COUNT(___), COUNT(DISTINCT ___) FROM tickets GROUP BY ___"
+variants:
+  - id: sql-042-v1
+    prompt: |
+      For growth customers (plan_tier 'growth'), count the customers in each region and
+      how many different account managers look after them. Regions were typed by hand, so
+      'na' and 'NA ' both mean NA. Report them in upper case with no spaces.
+
+      Return region, customer_count and managers. Row order doesn't matter.
+    tables: [customers]
+    reference: |
+      SELECT UPPER(TRIM(region)) AS region,
+             COUNT(*) AS customer_count,
+             COUNT(DISTINCT account_manager) AS managers
+      FROM customers
+      WHERE plan_tier = 'growth'
+      GROUP BY UPPER(TRIM(region))
+tags: [group-by, clean-key, distinct]

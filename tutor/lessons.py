@@ -1,6 +1,6 @@
-"""Lessons: the learn stage before a skill's first problem.
+"""Lessons: one Markdown file each, problems/lessons/<id>.md.
 
-One Markdown file per skill, problems/lessons/<skill-id>.md:
+A lesson belongs to a skill (the id is the skill's) or to a unit of the path (course.yaml):
 
     # Title
     **Why it matters:** ...
@@ -58,11 +58,11 @@ def parse_lesson(text: str, path: Path) -> Lesson:
     return Lesson(path.stem, lines[0][2:].strip(), body, answers.strip(), path)
 
 
-def load_lessons(skill_ids: set[str], root: Path = LESSONS_DIR) -> dict[str, Lesson]:
-    """Lessons by skill id. A file named after an unknown skill is an error."""
+def load_lessons(known_ids: set[str], root: Path = LESSONS_DIR) -> dict[str, Lesson]:
+    """Lessons by id. A file that no skill and no path unit uses is an error."""
     lessons = {}
     for path in sorted(Path(root).glob("*.md")):
-        if path.stem not in skill_ids:
-            raise LessonError(f"{path}: no skill with id {path.stem!r} in skills.yaml")
+        if path.stem not in known_ids:
+            raise LessonError(f"{path}: no skill or path unit uses the lesson {path.stem!r}")
         lessons[path.stem] = parse_lesson(path.read_text(encoding="utf-8"), path)
     return lessons

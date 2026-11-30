@@ -1,0 +1,37 @@
+id: sql-046
+track: sql
+topic: basics/anti-join
+difficulty: easy
+title: Nothing open
+prompt: |
+  List the enterprise customers (plan_tier 'enterprise') that have no open ticket
+  (status 'open'). Include those with no tickets at all.
+
+  Return customer_id and company_name. Row order doesn't matter.
+tables: [customers, tickets]
+reference: |
+  SELECT c.customer_id, c.company_name
+  FROM customers AS c
+  LEFT JOIN tickets AS t ON t.customer_id = c.customer_id AND t.status = 'open'
+  WHERE c.plan_tier = 'enterprise'
+    AND t.ticket_id IS NULL
+order_matters: false
+hints:
+  - You want customers where nothing matched. What would a match be?
+  - Try to match each customer to its open tickets with a LEFT JOIN, with "open" in the ON. The customers you want are the ones whose ticket id came back NULL.
+  - "SELECT ___ FROM customers AS c LEFT JOIN tickets AS t ON ___ AND ___ WHERE c.plan_tier = ___ AND t.ticket_id ___"
+variants:
+  - id: sql-046-v1
+    prompt: |
+      List the growth customers (plan_tier 'growth') that have no live deployment
+      (status 'live'). Include those with no deployments at all.
+
+      Return customer_id and company_name. Row order doesn't matter.
+    tables: [customers, deployments]
+    reference: |
+      SELECT c.customer_id, c.company_name
+      FROM customers AS c
+      LEFT JOIN deployments AS d ON d.customer_id = c.customer_id AND d.status = 'live'
+      WHERE c.plan_tier = 'growth'
+        AND d.deployment_id IS NULL
+tags: [left-join, anti-join, on-vs-where]

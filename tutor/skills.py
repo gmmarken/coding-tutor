@@ -57,6 +57,7 @@ class Skill:
     track: str
     problem_ids: tuple[str, ...]
     requires: tuple[str, ...] = ()
+    path_only: bool = False      # Foundation checks: never introduced by the mixed session
 
 
 @dataclass(frozen=True)
@@ -136,7 +137,8 @@ def load_skills(problems: list[Problem], path: Path = SKILLS_FILE) -> list[Skill
             if pid in seen_problems:
                 raise SkillError(f"{where}: {pid} is already in {seen_problems[pid]}")
             seen_problems[pid] = s["id"]
-        skills.append(Skill(s["id"], s["name"], s["track"], tuple(pids), tuple(s.get("requires") or ())))
+        skills.append(Skill(s["id"], s["name"], s["track"], tuple(pids), tuple(s.get("requires") or ()),
+                            s.get("path_only") is True))
     for s in skills:
         for r in s.requires:
             if r not in seen_skills:
@@ -214,6 +216,7 @@ def build_today(skills: list[Skill], problems: list[Problem], attempts: list[Att
                 size: int = SESSION_SIZE, salt: int = 0) -> list[TodayItem]:
     by_id = {p.id: p for p in problems}
     skill_of = {pid: s for s in skills for pid in s.problem_ids}
+    skills = [s for s in skills if not s.path_only]  # reviews can still bring a basic back
     states = {st.skill.id: st for st in skill_states(skills, problems, attempts)}
     rng = random.Random(today.toordinal() * 1000 + salt)
     items: list[TodayItem] = []

@@ -1,0 +1,50 @@
+id: py-026
+track: python
+topic: fundamentals/comprehensions
+difficulty: easy
+title: Ids of the open tickets
+prompt: |
+  Write `open_ids(tickets)`. Each ticket is a dict such as {"id": 7, "status": "open"}.
+  Return a list of the ids of the open tickets, in their original order. Statuses were
+  typed by hand, so " Open" and "OPEN" count as open.
+function: open_ids
+starter: |
+  def open_ids(tickets):
+      ...
+solution: |
+  def open_ids(tickets):
+      return [t["id"] for t in tickets if t["status"].strip().lower() == "open"]
+tests:
+  - args: [[{id: 7, status: "open"}, {id: 3, status: "closed"}, {id: 9, status: " Open"}]]
+    expected: [7, 9]
+  - {args: [[]], expected: []}
+  - args: [[{id: 1, status: "OPEN "}, {id: 2, status: "reopened"}]]
+    expected: [1]
+  - args: [[{id: 5, status: "closed"}]]
+    expected: []
+hints:
+  - Three parts. What goes in the list, where do the values come from, and which ones do you keep?
+  - The test sees the raw status, so clean it inside the test, with strip and lower. A loop with append works too.
+  - |
+    def open_ids(tickets):
+        return [t[___] for t in tickets if t[___].___().___() == ___]
+variants:
+  - id: py-026-v1
+    prompt: |
+      Write `big_companies(companies)`. Each company is a dict such as
+      {"name": " Acme ", "seats": 50}. Return a list of the names, with spaces trimmed
+      from both ends, of the companies with at least 100 seats, in their original order.
+    function: big_companies
+    starter: |
+      def big_companies(companies):
+          ...
+    solution: |
+      def big_companies(companies):
+          return [c["name"].strip() for c in companies if c["seats"] >= 100]
+    tests:
+      - args: [[{name: " Acme ", seats: 250}, {name: "Beta", seats: 99}, {name: "Cobalt ", seats: 100}]]
+        expected: ["Acme", "Cobalt"]
+      - {args: [[]], expected: []}
+      - args: [[{name: "Delta", seats: 5}]]
+        expected: []
+tags: [comprehensions, filter, clean]

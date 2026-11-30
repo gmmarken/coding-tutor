@@ -8,9 +8,12 @@ from streamlit.testing.v1 import AppTest
 
 from tutor import ai_hints, paths
 from tutor.attempts import AttemptLog
+from tutor.course import load_course
+from tutor.problems import load_problems
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 ALL_LESSONS = [p.stem for p in (Path(__file__).resolve().parents[1] / "problems" / "lessons").glob("*.md")]
+UNITS = load_course(load_problems(), set(ALL_LESSONS))
 APPROACH = "Left join customers to deployments and keep the customers where nothing matched."
 WRONG = "SELECT customer_id, company_name FROM customers"
 RIGHT = ("SELECT c.customer_id, c.company_name FROM customers c WHERE NOT EXISTS "
@@ -29,8 +32,20 @@ def app(practice_db, tmp_path, monkeypatch):
     at = AppTest.from_file(APP, default_timeout=30)
     at.run()
     assert not at.exception
-    at.radio(key="mode").set_value("all").run()  # most tests drive one chosen problem
+    goto(at, "all")  # most tests drive one chosen problem
     return at
+
+
+def goto(at, mode):
+    """Open a mode. The mixed session is the Test stage, so get there by skipping the path."""
+    if mode == "today":
+        AttemptLog(paths.ATTEMPTS_DB).skip_units([u.id for u in UNITS])
+        at.run()
+    if mode in ("today", "drill", "all"):
+        at.radio(key="mode").set_value("practice").run()
+        at.radio(key="practice").set_value(mode).run()
+    else:
+        at.radio(key="mode").set_value(mode).run()
 
 
 def area(at, prefix):
@@ -121,7 +136,7 @@ def test_offers_to_build_missing_practice_data(tmp_path, monkeypatch):
     assert "no practice data" in at.warning[0].value
     at.button(key="build").click().run()
     assert (tmp_path / "practice.duckdb").exists()
-    assert [b for b in at.button if b.key in ("start", "lesson_done")]  # first a lesson, or the problem
+    assert [b for b in at.button if b.key == "continue"]  # the path
 
 
 def test_drill_queue_offers_the_variant_after_a_miss(app):
@@ -130,9 +145,9 @@ def test_drill_queue_offers_the_variant_after_a_miss(app):
     area(app, "sql_").input(RIGHT)
     app.button(key="submit").click().run()  # solved, but with a hint: not clean
 
-    app.radio(key="mode").set_value("drill").run()
+    goto(app, "drill")
     assert not app.exception
-    assert app.radio(key="mode").format_func("drill") == "Drill queue (1 due)"
+    assert app.radio(key="practice").format_func("drill") == "Review queue (1 due)"
     assert "new variant" in app.selectbox(key="drill_item").format_func(app.selectbox(key="drill_item").value)
     assert any("Last time: 1 hint" in c.value for c in app.sidebar.caption)
 
@@ -151,7 +166,7 @@ def test_drill_queue_offers_the_variant_after_a_miss(app):
 
 
 def test_empty_drill_queue_says_so(app):
-    app.radio(key="mode").set_value("drill").run()
+    goto(app, "drill")
     assert "Nothing due right now." in app.sidebar.info[0].value
 
 
@@ -163,14 +178,14 @@ def test_clean_variant_solve_clears_the_queue_after_moving_on(app):
 
 
 def test_progress_view_empty_then_with_numbers(app):
-    app.radio(key="mode").set_value("progress").run()
+    goto(app, "progress")
     assert not app.exception and "No graded attempts yet" in app.info[0].value
 
-    app.radio(key="mode").set_value("all").run()
+    goto(app, "all")
     explained(app)
     area(app, "sql_").input(RIGHT)
     app.button(key="submit").click().run()
-    app.radio(key="mode").set_value("progress").run()
+    goto(app, "progress")
     assert not app.exception
     metrics = {m.label: m.value for m in app.metric}
     assert metrics["Clean solves"] == "100%" and metrics["Problems tried"] == f"1 / {len(__import__('tutor.problems').problems.load_problems())}"
@@ -204,7 +219,7 @@ def test_python_problem_full_loop(app):
     area(app, "code_").input("def normalize_name(name):\n    return ' '.join(name.lower().split())\n")
     app.button(key="submit").click().run()
     assert any("All 5 test(s) passed." in s.value for s in app.success)
-    app.button(key="reveal").click().run()
+    assert app.button(key="reveal").disabled  # solved: the reference is shown without a reveal
     assert any('" ".join(name.lower().split())' in c.value for c in app.code)
     latest = AttemptLog(paths.ATTEMPTS_DB).history()[-1]
     assert latest.problem_id == "py-001" and latest.solved and latest.track == "python"
@@ -279,7 +294,7 @@ def test_concept_prompt_full_loop(app):
     app.checkbox[3].check()
     app.button(key="submit").click().run()
     assert any("Covered 4 of 5 points." in m.value for m in app.success)
-    app.button(key="reveal").click().run()
+    assert app.button(key="reveal").disabled  # passed: the example answer is shown without a reveal
     assert any("idempotent" in m.value for m in app.markdown)
 
     a = AttemptLog(paths.ATTEMPTS_DB).history()[-1]
@@ -319,21 +334,19 @@ def solve_current(app, explanation=APPROACH):
     return p
 
 
-def test_today_is_the_default_and_starts_two_new_skills(practice_db, tmp_path, monkeypatch):
-    monkeypatch.setattr(paths, "PRACTICE_DB", practice_db)
-    monkeypatch.setattr(paths, "ATTEMPTS_DB", tmp_path / "attempts.duckdb")
-    monkeypatch.setattr(ai_hints, "credentials_present", lambda: False)
-    at = AppTest.from_file(APP, default_timeout=30).run()
-    assert at.radio(key="mode").value == "today"
-    box = at.selectbox(key="today_item")
+def test_mixed_session_is_the_test_stage(fresh):
+    assert "today" not in fresh.radio(key="practice").options
+    assert any("opens in the Test stage" in c.value for c in fresh.sidebar.caption)
+    goto(fresh, "today")
+    box = fresh.selectbox(key="today_item")
     assert len(box.options) == 5
-    assert any("0 of 5 done" in c.value for c in at.sidebar.caption)
-    assert any(c.value.startswith("New skill:") for c in at.sidebar.caption)
-    assert any("New skill:" in i.value for i in at.info)  # no lessons read yet: the lesson comes first
+    assert any("0 of 5 done" in c.value for c in fresh.sidebar.caption)
+    assert fresh.button(key="start")  # practice only: no lesson screen first
+    assert not any(v.startswith("concept") for v in box.options)
 
 
 def test_today_solve_then_next_and_level_up(app):
-    app.radio(key="mode").set_value("today").run()
+    goto(app, "today")
     first = app.selectbox(key="today_item").value
     p = solve_current(app)
     assert any("Solved in" in m.value for m in app.success)
@@ -345,7 +358,7 @@ def test_today_solve_then_next_and_level_up(app):
     assert not app.exception and app.selectbox(key="today_item").value != first
     assert app.button(key="start")  # the next item is waiting to be started
 
-    app.radio(key="mode").set_value("progress").run()
+    goto(app, "progress")
     skills_table = app.dataframe[0].value
     row = skills_table[skills_table["Level"] == "Learning"]
     assert len(row) == 1 and row.iloc[0]["Progress"].startswith("1 of ")
@@ -361,7 +374,7 @@ def fresh(practice_db, tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "ATTEMPTS_DB", tmp_path / "attempts.duckdb")
     monkeypatch.setattr(ai_hints, "credentials_present", lambda: False)
     at = AppTest.from_file(APP, default_timeout=30).run()
-    at.radio(key="mode").set_value("all").run()
+    goto(at, "all")
     return at
 
 
@@ -392,20 +405,21 @@ def test_skill_without_a_lesson_goes_straight_to_the_problem(fresh, monkeypatch)
 
 
 def test_lessons_mode(fresh):
-    fresh.radio(key="mode").set_value("lessons").run()
+    goto(fresh, "lessons")
     assert not fresh.exception
-    assert fresh.title[0].value == "Python fundamentals"
-    assert any("0 of 15 read" in c.value for c in fresh.sidebar.caption)
+    assert fresh.title[0].value == "SQL: choosing rows and columns"  # path order
+    assert any("0 of 33 read" in c.value for c in fresh.sidebar.caption)
     fresh.button(key="mark_read").click().run()
-    assert any("1 of 15 read" in c.value for c in fresh.sidebar.caption)
-    fresh.radio(key="mode").set_value("progress").run()
+    assert any("1 of 33 read" in c.value for c in fresh.sidebar.caption)
+    goto(fresh, "progress")
     table = fresh.dataframe[0].value
     assert table.loc[table["Skill"] == "SQL joins, the basics", "Next"].item() == "read the lesson"
-    assert table.loc[table["Skill"] == "Python fundamentals", "Next"].item() == "not started yet"
+    assert table.loc[table["Skill"] == "Python fundamentals", "Next"].item() == "read the lesson"
+    assert "SQL first steps" not in set(table["Skill"])  # Foundation checks have no levels
 
 
 def test_finishing_a_session_shows_the_summary(app):
-    app.radio(key="mode").set_value("today").run()
+    goto(app, "today")
     for n in range(5):
         solve_current(app)
         if n < 4:
@@ -420,3 +434,160 @@ def test_finishing_a_session_shows_the_summary(app):
     app.button(key="new_session_main").click().run()
     assert not app.exception and app.title[0].value != "Session done"
     assert any("0 of 5 done" in c.value for c in app.sidebar.caption)
+
+
+# --- the path -----------------------------------------------------------------------------
+
+@pytest.fixture()
+def new_user(practice_db, tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "PRACTICE_DB", practice_db)
+    monkeypatch.setattr(paths, "ATTEMPTS_DB", tmp_path / "attempts.duckdb")
+    monkeypatch.setattr(ai_hints, "credentials_present", lambda: False)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert not at.exception
+    return at
+
+
+def has(at, key):
+    return any(b.key == key for b in at.button)
+
+
+def answer_open_problem(at, *, right=True, hint=False):
+    """Start the open path problem and submit; returns the version it was."""
+    started(at)
+    area(at, "explain_").input(APPROACH)
+    at.button(key="lock").click().run()
+    if hint:
+        at.button(key="hint").click().run()
+    a = AttemptLog(paths.ATTEMPTS_DB).history()[-1]
+    p = next(p for p in load_problems() if p.id == a.problem_id)
+    v = next((x for x in p.variants if x.id == a.variant_id), p)
+    if p.track == "sql":
+        area(at, "sql_").input(v.reference if right else "SELECT 1")
+    else:
+        area(at, "code_").input(v.solution if right else "def nope():\n    pass")
+    at.button(key="submit").click().run()
+    assert not at.exception
+    return a.variant_id or a.problem_id
+
+
+def test_new_user_lands_on_the_path_lesson_then_check(new_user):
+    at = new_user
+    assert at.radio(key="mode").value == "path" and at.title[0].value == "Your path"
+    assert at.button(key="continue").label == "Start here"
+    at.button(key="continue").click().run()
+    assert at.title[0].value == "SQL: choosing rows and columns" and not has(at, "start")
+    at.button(key="lesson_done").click().run()
+    assert AttemptLog(paths.ATTEMPTS_DB).lessons_read() == {"f-sql-select"}
+    answer_open_problem(at)
+    assert not at.metric  # no clock on a check
+    assert AttemptLog(paths.ATTEMPTS_DB).history()[-1].untimed
+    assert any("Unit passed: SQL: choosing rows and columns" in m.value for m in at.success)
+    at.button(key="path_next").click().run()
+    assert at.title[0].value == "Your path" and at.button(key="continue").label == "Continue"
+    for title in ("Python: functions and strings", "SQL: sorting and top N"):
+        at.button(key="continue").click().run()
+        assert at.title[0].value == title
+        at.button(key="lesson_done").click().run()
+        answer_open_problem(at)
+        at.button(key="path_next").click().run()
+    at.button(key="continue").click().run()
+    assert at.title[0].value == "Python: lists and loops"
+
+
+def test_revealing_sends_you_to_another_version(new_user):
+    at = new_user
+    at.button(key="continue").click().run()
+    at.button(key="lesson_skip").click().run()  # test out
+    first = answer_open_problem(at, right=False)
+    at.button(key="reveal").click().run()
+    assert any("doesn't pass this step" in i.value for i in at.info)
+    assert not has(at, "path_next")
+    at.button(key="path_lesson").click().run()
+    assert at.title[0].value == "SQL: choosing rows and columns"
+    at.button(key="lesson_done").click().run()
+    second = answer_open_problem(at)
+    assert second != first and has(at, "path_next")
+
+
+def test_both_versions_revealed_comes_round_fresh(new_user):
+    at = new_user
+    at.button(key="continue").click().run()
+    at.button(key="lesson_skip").click().run()
+    seen = []
+    for _ in range(3):
+        seen.append(answer_open_problem(at, right=False))
+        at.button(key="reveal").click().run()
+        at.button(key="path_retry").click().run()
+        assert has(at, "start")
+    assert seen[0] == seen[2] != seen[1]
+
+
+def test_comparing_with_the_reference_after_solving_keeps_the_pass(new_user):
+    at = new_user
+    at.button(key="continue").click().run()
+    at.button(key="lesson_skip").click().run()
+    answer_open_problem(at)
+    assert at.button(key="reveal").disabled
+    assert any(e.label == "Reference answer" for e in at.expander)
+    assert not AttemptLog(paths.ATTEMPTS_DB).history()[-1].revealed
+
+
+def test_independent_step_needs_a_solve_without_hints(new_user):
+    at = new_user
+    at.button(key="skip_stage_foundation").click().run()
+    at.button(key="continue").click().run()
+    assert at.title[0].value == "SQL joins, advanced"
+    at.button(key="lesson_skip").click().run()
+    answer_open_problem(at, hint=True)           # guided: a hint is fine
+    at.button(key="path_next").click().run()
+    first = answer_open_problem(at, hint=True)   # independent: it isn't
+    assert any("solved this one with hints" in i.value for i in at.info) and not has(at, "path_next")
+    assert at.button(key="new").disabled
+    at.button(key="path_retry").click().run()
+    assert answer_open_problem(at) != first and has(at, "path_next")
+
+
+def test_skip_undo_and_reaching_the_test_stage(new_user):
+    at = new_user
+    at.button(key="skip_f-sql-select").click().run()
+    assert AttemptLog(paths.ATTEMPTS_DB).skipped_units() == {"f-sql-select"}
+    at.button(key="unskip_f-sql-select").click().run()
+    assert AttemptLog(paths.ATTEMPTS_DB).skipped_units() == set()
+    at.button(key="skip_stage_foundation").click().run()
+    at.button(key="unskip_stage_foundation").click().run()
+    assert has(at, "skip_stage_foundation")
+    at.button(key="skip_stage_foundation").click().run()
+    at.button(key="skip_stage_execution").click().run()
+    assert at.button(key="continue").label.startswith("Continue: start a mixed session")
+    at.button(key="continue").click().run()
+    assert at.radio(key="mode").value == "practice" and at.radio(key="practice").value == "today"
+    goto(at, "progress")
+    n = sum(u.stage == "foundation" for u in UNITS)
+    assert any(f"0 of {n} passed ({n} skipped)" in m.value for m in at.markdown)
+
+
+def test_a_new_user_can_pass_every_foundation_unit_in_order(new_user):
+    at = new_user
+    for u in (u for u in UNITS if u.stage == "foundation"):
+        at.button(key="continue").click().run()
+        assert has(at, "lesson_done"), u.id
+        at.button(key="lesson_done").click().run()
+        for i, _ in enumerate(u.problem_steps):
+            answer_open_problem(at)
+            at.button(key="path_next").click().run()
+            assert not at.exception, u.id
+    assert at.title[0].value == "Your path"
+    at.button(key="continue").click().run()
+    assert at.title[0].value == "SQL joins, advanced"
+    assert len(AttemptLog(paths.ATTEMPTS_DB).history()) == 19
+
+
+def test_a_foundation_check_shows_its_lesson_off_the_path(new_user):
+    at = new_user
+    goto(at, "practice")
+    at.radio(key="practice").set_value("all").run()
+    assert not at.exception
+    sql037 = next(sb for sb in at.selectbox if any("Large live deployments" in o for o in sb.options))
+    sql037.set_value(next(o for o in sql037.options if "Large live deployments" in o)).run()
+    assert any("SQL: choosing rows and columns" in e.label for e in at.expander)

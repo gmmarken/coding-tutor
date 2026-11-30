@@ -18,16 +18,19 @@ GROUP BY mistakes are quiet: the query runs and the number is wrong.
 
 ## Worked example
 
-> Customers per region (regions were typed by hand), only regions with more than 45, largest first.
+> Starter customers per region (regions were typed by hand), only regions with more than 20,
+> largest first.
 
-Plan: *clean the region, group on the cleaned value, count, keep the big groups, sort.*
+Plan: *keep starter customers, clean the region, group on the cleaned value, count, keep the big
+groups, sort.*
 
 ```sql
-SELECT UPPER(TRIM(region)) AS region, COUNT(*) AS customer_count
+SELECT UPPER(TRIM(region)) AS region, COUNT(*) AS starter_customers
 FROM customers
+WHERE plan_tier = 'starter'
 GROUP BY UPPER(TRIM(region))
-HAVING COUNT(*) > 45
-ORDER BY customer_count DESC
+HAVING COUNT(*) > 20
+ORDER BY starter_customers DESC
 ```
 
 And one row per product with a count per status:

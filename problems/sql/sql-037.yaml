@@ -1,0 +1,40 @@
+id: sql-037
+track: sql
+topic: basics/select-and-filter
+difficulty: easy
+title: Large live deployments
+prompt: |
+  The infrastructure team is planning capacity. Find the deployments that are
+  live, in prod, running Atlas or Beacon, with at least 100 seats.
+
+  Return deployment_id, product and seats. Row order doesn't matter.
+  The exact values are 'live' (status), 'prod' (environment), 'Atlas' and 'Beacon' (product).
+tables: [deployments]
+reference: |
+  SELECT deployment_id, product, seats
+  FROM deployments
+  WHERE status = 'live'
+    AND environment = 'prod'
+    AND product IN ('Atlas', 'Beacon')
+    AND seats >= 100
+order_matters: false
+hints:
+  - Count the conditions in the question. There are four, and a row must meet all of them.
+  - '"Atlas or Beacon" is one condition with two allowed values. Use IN, or put the OR in parentheses, because AND is applied before OR. And "at least" includes the number itself.'
+  - "SELECT ___, ___, ___ FROM deployments WHERE status = ___ AND environment = ___ AND product IN (___, ___) AND seats ___ 100"
+variants:
+  - id: sql-037-v1
+    prompt: |
+      Support is looking at small test setups. Find the deployments that are
+      live, in staging, running Beacon or Compass, with at most 25 seats.
+
+      Return deployment_id, product and seats. Row order doesn't matter.
+      The exact values are 'live' (status), 'staging' (environment), 'Beacon' and 'Compass' (product).
+    reference: |
+      SELECT deployment_id, product, seats
+      FROM deployments
+      WHERE status = 'live'
+        AND environment = 'staging'
+        AND product IN ('Beacon', 'Compass')
+        AND seats <= 25
+tags: [select, where, and-or, in]

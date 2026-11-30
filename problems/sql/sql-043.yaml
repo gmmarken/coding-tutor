@@ -1,0 +1,37 @@
+id: sql-043
+track: sql
+topic: basics/having
+difficulty: easy
+title: More than one open ticket
+prompt: |
+  Support wants every customer with at least two open tickets (status 'open').
+
+  Return customer_id and open_tickets. Row order doesn't matter.
+tables: [tickets]
+reference: |
+  SELECT customer_id, COUNT(*) AS open_tickets
+  FROM tickets
+  WHERE status = 'open'
+  GROUP BY customer_id
+  HAVING COUNT(*) >= 2
+order_matters: false
+hints:
+  - There are two filters here. Which one can you check on a single ticket, and which one needs all of a customer's tickets?
+  - Filter rows with WHERE before grouping, and filter groups with HAVING after. "At least" includes the number.
+  - "SELECT customer_id, COUNT(*) FROM tickets WHERE ___ GROUP BY ___ HAVING ___"
+variants:
+  - id: sql-043-v1
+    prompt: |
+      Finance wants every customer whose open invoices (status 'open') add up to at
+      least $10,000.
+
+      Return customer_id and open_usd, the total of their open invoices. Row order
+      doesn't matter.
+    tables: [invoices]
+    reference: |
+      SELECT customer_id, SUM(amount_usd) AS open_usd
+      FROM invoices
+      WHERE status = 'open'
+      GROUP BY customer_id
+      HAVING SUM(amount_usd) >= 10000
+tags: [group-by, having, where]

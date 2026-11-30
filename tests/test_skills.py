@@ -35,7 +35,7 @@ def state(skill_id, attempts):
 def test_every_problem_is_in_exactly_one_skill():
     mapped = [pid for s in S for pid in s.problem_ids]
     assert sorted(mapped) == sorted(p.id for p in P) and len(mapped) == len(set(mapped))
-    assert len(S) == 15 and {s.track for s in S} == {"sql", "python", "concept"}
+    assert len(S) == 17 and sum(s.path_only for s in S) == 2 and {s.track for s in S} == {"sql", "python", "concept"}
 
 
 def test_bad_maps_are_rejected(tmp_path):
@@ -47,7 +47,7 @@ def test_bad_maps_are_rejected(tmp_path):
     good = yaml.safe_load(open("problems/skills.yaml"))
     check({"skills": good["skills"][:-1]}, "problems in no skill")  # drop c-cost
     bad = yaml.safe_load(open("problems/skills.yaml"))
-    bad["skills"][0]["problems"].append("sql-001")
+    next(k for k in bad["skills"] if k["id"] == "py-fundamentals")["problems"].append("sql-001")
     check(bad, "sql-001 is a sql problem")
     bad = yaml.safe_load(open("problems/skills.yaml"))
     bad["skills"][0]["requires"] = ["nope"]
@@ -146,6 +146,16 @@ def test_due_reviews_come_first():
     assert "last time: 2 submits, 2 hints" in items[0].reason
 
 
+def test_path_only_skills_are_never_introduced_but_do_come_back_for_review():
+    basics = {pid for s in S if s.path_only for pid in s.problem_ids}
+    clean = [att(pid) for pid in sorted(basics)]
+    for tried in ([], clean):
+        assert not {i.problem_id for i in build_today(S, P, tried, DAY, size=12)} & basics
+    items = build_today(S, P, [att("sql-037", day=0, clean=False, hints=2)], DAY)
+    assert (items[0].kind, items[0].problem_id) == ("review", "sql-037")
+    assert len([i for i in items if i.kind == "new"]) == 2  # a basic doesn't use up a learning slot
+
+
 def test_skill_states_cover_all_skills():
     assert [st.skill.id for st in skill_states(S, P, [])] == [s.id for s in S]
 
@@ -155,6 +165,8 @@ def test_ladders_never_start_above_where_you_are():
     a prerequisite skill (whose own rungs cover the easier ground), and every skill but the
     deliberately easy-only 'joins, the basics' has room to grow past its first rung."""
     for s in S:
+        if s.path_only:
+            continue
         ladder = skill_state(s, BY_ID, []).ladder
         if not s.requires:
             assert ladder[0] == "easy", f"{s.id} starts at {ladder[0]} with no prerequisite"

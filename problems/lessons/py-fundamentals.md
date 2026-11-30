@@ -21,21 +21,22 @@ gets `None`.
 
 ## Worked example
 
-> Count hand-typed priorities like `["P1", "p1", "P2 "]` as `{"P1": 2, "P2": 1}`.
+> Count the customers at each email domain, from hand-typed addresses like
+> `["ann@a.com", " Bo@A.com", "cy@b.org "]`, as `{"a.com": 2, "b.org": 1}`.
 
-Say the plan first: *clean each value, then keep a running count per cleaned value.*
+Say the plan first: *clean each address, take the part after the @, keep a running count.*
 
 ```python
-def count_priorities(priorities):
-    counts = {}                          # cleaned priority -> how many
-    for p in priorities:
-        key = p.strip().upper()          # " p1" -> "P1"
-        counts[key] = counts.get(key, 0) + 1
-    return counts                        # don't forget this line
+def count_domains(emails):
+    counts = {}                                      # domain -> how many
+    for email in emails:
+        domain = email.strip().lower().split("@")[-1]   # " Bo@A.com" -> "a.com"
+        counts[domain] = counts.get(domain, 0) + 1
+    return counts                                    # don't forget this line
 ```
 
-Check it by hand on the example: `"P1"` gives 1, `"p1"` cleans to `"P1"` and gives 2,
-`"P2 "` cleans to `"P2"` and gives 1. Then check an edge case: an empty list returns `{}`.
+Check it by hand on the example: the first address gives `a.com` 1, the second cleans to
+`a.com` and gives 2, and the third gives `b.org` 1. Then an edge case: an empty list returns `{}`.
 
 ## Traps
 

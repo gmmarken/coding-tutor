@@ -2,9 +2,11 @@
 
     .venv/bin/streamlit run app.py
 
-Pick a problem, start the clock, explain your approach (the editor stays locked until you
-do), write SQL or Python, run it as often as you like, submit for grading, take hints if
-you need them, and reveal the answer only after a submit. Every attempt is logged.
+The Path is the front door: one Continue button takes you through Foundation, Execution and
+Test (tutor/course.py). A problem works the same everywhere: start, explain your approach (the
+editor stays locked until you do), write SQL or Python, run it as often as you like, submit
+for grading, take hints if you need them, and reveal the answer only after a submit. Every
+attempt is logged.
 """
 from __future__ import annotations
 
@@ -15,6 +17,8 @@ import streamlit as st
 
 from tutor import ai_hints, datagen, paths, progress
 from tutor.attempts import MIN_EXPLAIN_WORDS, AttemptLog, RuleError
+from tutor.course import (STAGE_NAMES, STAGES, CourseError, Step, attempt_passes, course_state,
+                          course_lesson_ids, load_course, next_in_unit, pick_version)
 from tutor.concepts import grade_concept, needed, record
 from tutor.drill import TARGET_SECONDS, DrillItem, build_queue, due_now
 from tutor.grader import grade_problem
@@ -26,6 +30,14 @@ from tutor.lessons import LessonError, load_lessons
 from tutor.summary import RESULT_TEXT, summarize_session, to_markdown, when
 
 TRACKS = {"sql": "SQL", "python": "Python", "concept": "Concepts"}
+STAGE_INFO = {
+    "foundation": "One idea at a time: a short lesson, then a check on it. No timer.",
+    "execution": "Harder topics: a lesson, a guided problem, then problems on your own.",
+    "test": "Practice only: mixed SQL and Python that gets harder as you do.",
+}
+KIND_LABEL = {"lesson": "Lesson", "check": "Check", "guided": "Guided problem",
+              "independent": "On your own"}
+STATUS_ICON = {"passed": "✅", "skipped": "⏭️", "current": "▶️", "locked": "🔒"}
 
 st.set_page_config(page_title="Coding tutor", page_icon="🧮", layout="wide")
 st.markdown("""<style>
@@ -75,9 +87,10 @@ def state() -> dict:
 try:
     problems = [p for p in load_problems() if p.track in TRACKS]
     skills = load_skills(problems)
-    lessons = load_lessons({k.id for k in skills})
-except (ProblemError, SkillError, LessonError) as exc:
-    st.error(f"A problem, skill or lesson file is broken, so the app can't start:\n\n{exc}")
+    lessons = load_lessons({k.id for k in skills} | set(course_lesson_ids()))
+    units = load_course(problems, set(lessons))
+except (ProblemError, SkillError, LessonError, CourseError) as exc:
+    st.error(f"A problem, skill, lesson or path file is broken, so the app can't start:\n\n{exc}")
     st.stop()
 
 if not paths.PRACTICE_DB.exists():
@@ -106,11 +119,16 @@ if pinned:
     due = [pinned, *(i for i in due if i.problem_id != pinned.problem_id)]
 queued_ids = {i.problem_id for i in queue}
 
-MODES = {"today": "Today", "all": "All problems", "drill": f"Drill queue ({len(due)} due)",
-         "lessons": "Lessons", "progress": "Progress"}
+MODES = {"path": "Path", "practice": "Practice", "lessons": "Library", "progress": "Progress"}
+PRACTICE = {"today": "Mixed session", "drill": f"Review queue ({len(due)} due)", "all": "Any problem"}
 skill_now = {k.skill.id: k for k in skill_states(skills, problems, history)}
 skill_of = {pid: k for k in skills for pid in k.problem_ids}
 lessons_read = log.lessons_read()
+course = course_state(units, history, lessons_read, log.skipped_units())
+stage_now = course.current_stage
+# The mixed session is the Test stage: SQL and Python only (concepts are an optional track).
+mix_problems = [p for p in problems if p.track != "concept"]
+mix_skills = [k for k in skills if k.track != "concept"]
 
 
 def show_lesson(lesson) -> None:
@@ -121,25 +139,30 @@ def show_lesson(lesson) -> None:
 
 def show_lessons() -> None:
     with st.sidebar:
-        ids = [k.id for k in skills if k.id in lessons]
+        # Path order first, then the lessons that aren't on the path.
+        ids = list(dict.fromkeys([*(u.lesson for u in units if u.lesson), *lessons]))
         sid = sticky(st.selectbox, "Lesson", ids, "lesson_pick",
                      format_func=lambda i: f"{'✅' if i in lessons_read else '◻️'} {lessons[i].title}")
         st.caption(f"{len(lessons_read & set(ids))} of {len(ids)} read")
     lesson = lessons[sid]
     st.title(lesson.title)
-    for_skill = next(k for k in skills if k.id == sid)
-    st.caption(f"{lesson.minutes} min read · {TRACKS[for_skill.track]} · {for_skill.name}")
+    track, name = next(((u.track, f"{STAGE_NAMES[u.stage]} · {u.name}") for u in units if u.lesson == sid),
+                       None) or next((k.track, k.name) for k in skills if k.id == sid)
+    st.caption(f"{lesson.minutes} min read · {TRACKS[track]} · {name}")
     show_lesson(lesson)
     if sid not in lessons_read and st.button("Mark as read", key="mark_read"):
         log.mark_lesson_read(sid)
         st.rerun()
-learning_problems = {pid for k in skill_now.values() if k.passed == 0 for pid in k.skill.problem_ids}
+
+
+learning_problems = {pid for k in skill_now.values()
+                     if k.passed == 0 and not k.skill.path_only for pid in k.skill.problem_ids}
 
 
 def new_session(salt: int) -> dict:
     """Today's mixed session, fixed once built so it doesn't change as you solve."""
     return {"date": date.today(), "salt": salt, "created": datetime.now(),
-            "items": build_today(skills, problems, history, date.today(), salt=salt),
+            "items": build_today(mix_skills, mix_problems, history, date.today(), salt=salt),
             "start_levels": {k: v.level for k, v in skill_now.items()}}
 
 
@@ -148,18 +171,145 @@ def reset_session_choice() -> None:
     st.session_state.pop("today_item", None)
 
 
+def go_to(mode_id: str, practice: str | None = None) -> None:
+    """Switch the sidebar to another mode on the next run."""
+    chosen = st.session_state.setdefault("sticky", {})
+    for name, value in (("mode", mode_id), ("practice", practice)):
+        if value:
+            chosen[name] = value
+            st.session_state.pop(name, None)
+
+
+def step_title(step: Step) -> str:
+    return lessons[step.ref].title if step.kind == "lesson" else by_id[step.ref].title
+
+
+def open_step(step: Step | None) -> None:
+    """Open a path step (None = the path's home page). The version is fixed when it opens, so
+    it doesn't change under you when you solve it."""
+    if step is None:
+        s["path_open"] = None
+        return
+    version = None
+    if step.kind != "lesson":
+        tries = log.history(step.ref)
+        version = pick_version(by_id[step.ref], tries)
+        # Coming round to a version whose last try is already used up starts it afresh.
+        old = s.open_attempts.get(version or step.ref)
+        if any(a.attempt_id == old and (a.solved or a.revealed) for a in tries):
+            del s.open_attempts[version or step.ref]
+    s["path_open"] = {"key": step.key, "variant": version}
+
+
+def unit_row(u) -> None:
+    """One unit on the home page, with its steps and what you can do with it."""
+    n, total = len(u.done), len(u.unit.steps)
+    label = (f"{STATUS_ICON[u.status]} {u.unit.name}"
+             + ("" if u.unit.name.startswith(("SQL", "Python", "pandas")) else f" · {TRACKS[u.unit.track]}")
+             + (" · skipped" if u.status == "skipped" else f" · {n} of {total}" if n and not u.passed else ""))
+    with st.expander(label, expanded=False):
+        for x in u.unit.steps:
+            icon = "✅" if x.key in u.done else "◻️"
+            st.markdown(f"{icon} {KIND_LABEL[x.kind]}: {step_title(x)}")
+        if u.status == "locked":
+            st.caption("Opens when the units before it are passed or skipped.")
+            return
+        c1, c2 = st.columns(2)
+        if u.status == "passed":
+            if c1.button("Review this unit", key=f"open_{u.unit.id}"):
+                open_step(u.unit.steps[0])
+                st.rerun()
+        elif c1.button("Open", key=f"open_{u.unit.id}"):
+            open_step(next_in_unit(u))
+            st.rerun()
+        if u.status == "skipped":
+            if c2.button("Undo skip", key=f"unskip_{u.unit.id}"):
+                log.unskip_units([u.unit.id])
+                st.rerun()
+        elif u.status == "current" and c2.button("Skip this unit", key=f"skip_{u.unit.id}"):
+            log.skip_units([u.unit.id])
+            st.rerun()
+
+
+def show_path_home() -> None:
+    st.title("Your path")
+    step = course.next_step
+    if step is None:
+        st.markdown(f"**You're in the Test stage.** {STAGE_INFO['test']}")
+        if st.button("Continue: start a mixed session", key="continue", type="primary"):
+            go_to("practice", "today")
+            st.rerun()
+        if due:
+            st.caption(f"{len(due)} problem(s) are due for review. The mixed session starts with them.")
+    else:
+        unit = course.unit(step.unit_id).unit
+        begun = any(u.done for u in course.units)
+        st.markdown(f"**{STAGE_NAMES[stage_now]}** · {unit.name} · next: "
+                    f"{KIND_LABEL[step.kind].lower()}, *{step_title(step)}*")
+        if st.button("Continue" if begun else "Start here", key="continue", type="primary"):
+            open_step(step)
+            st.rerun()
+
+    for name in STAGES:
+        group = course.stage(name)
+        passed = sum(u.passed for u in group)
+        skipped = sum(u.skipped for u in group)
+        st.divider()
+        c1, c2 = st.columns([3, 1])
+        c1.subheader(STAGE_NAMES[name])
+        c1.caption(f"{STAGE_INFO[name]} {passed} of {len(group)} units passed"
+                   + (f", {skipped} skipped." if skipped else "."))
+        left_to_do = [u.unit.id for u in group if not u.complete]
+        if left_to_do and name == stage_now:
+            if c2.button("Skip stage", key=f"skip_stage_{name}", width="stretch",
+                         help="Marks what's left as skipped, not passed. You can undo it."):
+                log.skip_units(left_to_do)
+                st.rerun()
+        elif skipped and c2.button("Undo skips", key=f"unskip_stage_{name}", width="stretch"):
+            log.unskip_units([u.unit.id for u in group])
+            st.rerun()
+        for u in group:
+            unit_row(u)
+    st.divider()
+    st.subheader(STAGE_NAMES["test"])
+    st.caption(STAGE_INFO["test"] + ("" if stage_now == "test" else
+                                     " 🔒 Opens when Foundation and Execution are passed or skipped."))
+
+
+def show_path_lesson(step: Step, unit) -> None:
+    lesson = lessons[step.ref]
+    st.title(lesson.title)
+    st.caption(f"{STAGE_NAMES[unit.stage]} · {unit.name} · about {lesson.minutes} min")
+    show_lesson(lesson)
+    already = step.ref in lessons_read
+    c1, c2 = st.columns(2)
+    if c1.button("I've read it: on to the problem" if not already else "Back to the problems",
+                 key="lesson_done", type="primary", width="stretch"):
+        log.mark_lesson_read(step.ref)
+        u = course.unit(unit.id)
+        open_step(next((x for x in unit.problem_steps if x.key not in u.done), None))
+        st.rerun()
+    if not already and c2.button("I know this: test out", key="lesson_skip", width="stretch",
+                                 help="Goes straight to the problems. Passing them passes the unit."):
+        open_step(unit.problem_steps[0])
+        st.rerun()
+
+
 def show_progress() -> None:
     today = date.today()
     prog = progress.compute(problems, history, today)
     o = prog.overall
     st.title("Progress")
+    st.markdown("**Path:** " + " · ".join(
+        f"{STAGE_NAMES[n]} {sum(u.passed for u in course.stage(n))} of {len(course.stage(n))} passed"
+        + (f" ({k} skipped)" if (k := sum(u.skipped for u in course.stage(n))) else "") for n in STAGES))
     st.subheader("Skills")
     st.dataframe(pd.DataFrame([{
         "Skill": k.skill.name, "Track": TRACKS[k.skill.track], "Level": k.label,
         "Progress": f"{k.level} of {k.max_level}",
         "Next": k.next_step if k.started else ("read the lesson" if k.skill.id in lessons
                                                  and k.skill.id not in lessons_read else "not started yet"),
-    } for k in skill_now.values()]),
+    } for k in skill_now.values() if not k.skill.path_only]),
         hide_index=True, width="stretch")
     st.caption("Levels: New → Learning (solved one, help is fine) → one level per difficulty passed "
                "with clean solves on 2 different problems or variants.")
@@ -175,7 +325,8 @@ def show_progress() -> None:
     c[0].metric("Clean solves", pct(o, o.clean),
                 help="Right on the first submit, no hints, no reveal, under 5:00.")
     c[1].metric("Right on first submit", pct(o, o.first_try))
-    c[2].metric("Solved under 5:00", pct(o, o.under_target))
+    c[2].metric("Solved under 5:00", "–" if o.under_pct is None else f"{o.under_pct:g}%",
+                help="Untimed learning steps on the path don't count here.")
     c[3].metric("Median solve time", progress.clock(o.median_seconds))
     c = st.columns(4)
     c[0].metric("Problems tried", f"{prog.problems_tried} / {prog.problems_total}")
@@ -187,7 +338,7 @@ def show_progress() -> None:
 
     def table(groups, label):
         return pd.DataFrame([{label: g.name, "Attempts": g.attempts, "First submit": pct(g, g.first_try),
-                              "Clean": pct(g, g.clean), "Under 5:00": pct(g, g.under_target),
+                              "Clean": pct(g, g.clean), "Under 5:00": "–" if g.under_pct is None else f"{g.under_pct:g}%",
                               "Median time": progress.clock(g.median_seconds), "Hints": g.hints,
                               "Reveals": g.reveals} for g in groups])
 
@@ -209,8 +360,15 @@ def show_progress() -> None:
 
 
 with st.sidebar:
-    mode = sticky(st.radio, "Mode", list(MODES), "mode", label_visibility="collapsed",
+    page = sticky(st.radio, "Mode", list(MODES), "mode", label_visibility="collapsed",
                   format_func=MODES.get)
+    mode = page
+    if page == "practice":
+        st.divider()
+        options = [k for k in PRACTICE if k != "today" or stage_now == "test"]
+        mode = sticky(st.radio, "Practice", options, "practice", format_func=PRACTICE.get)
+        if stage_now != "test":
+            st.caption("The mixed session opens in the Test stage, at the end of your path.")
     drilling = mode == "drill"
     if mode == "progress":
         st.caption("Counts graded attempts only. Nothing here leaves your laptop unless you "
@@ -222,10 +380,39 @@ if mode == "lessons":
     show_lessons()
     st.stop()
 
+step: Step | None = None
+unit = None
+if mode == "path":
+    opened = s.get("path_open")
+    unit, step = next(((u, x) for u in units for x in u.steps if opened and x.key == opened["key"]),
+                      (None, None))
+    if step is None:
+        show_path_home()
+        st.stop()
+    with st.sidebar:
+        st.divider()
+        if st.button("← Back to your path", key="path_home", width="stretch"):
+            open_step(None)
+            st.rerun()
+        st.caption(f"{STAGE_NAMES[unit.stage]} · {unit.name}")
+        unit_now = course.unit(unit.id)
+        for x in unit.steps:
+            icon = "✅" if x.key in unit_now.done else "▶️" if x == step else "◻️"
+            if st.button(f"{icon} {KIND_LABEL[x.kind]}: {step_title(x)}", key=f"step_{x.key}",
+                         width="stretch", disabled=x == step):
+                open_step(x)
+                st.rerun()
+    if step.kind == "lesson":
+        show_path_lesson(step, unit)
+        st.stop()
+
 with st.sidebar:
     is_retry = drilling
     session_complete = False
-    if mode == "all":
+    if mode == "path":
+        problem, variant_id = by_id[step.ref], opened["variant"]
+        is_retry = any(a.problem_id == problem.id and a.submissions for a in history)
+    elif mode == "all":
         track = sticky(st.radio, "Track", list(TRACKS), "track", horizontal=True, format_func=TRACKS.get)
         listed = [p for p in problems if p.track == track]
         st.caption(f"{len(solved_ids & {p.id for p in listed})} of {len(listed)} solved at least once · "
@@ -263,7 +450,7 @@ with st.sidebar:
         n_done = sum(is_done(i) for i in items)
         st.caption(f"{n_done} of {len(items)} done · reviews, your next step up and new skills, mixed")
         ups = [f"{k.skill.name}: {k.label}" for sid, k in skill_now.items()
-               if k.level > sess["start_levels"].get(sid, 0)]
+               if not k.skill.path_only and k.level > sess["start_levels"].get(sid, 0)]
         if ups:
             st.success("Level up! " + " · ".join(ups))
         if not items:
@@ -305,7 +492,7 @@ with st.sidebar:
 
 # --- end-of-session summary ---------------------------------------------------------------
 if mode == "today" and session_complete:
-    summ = summarize_session(items, history, sess["created"], sess["start_levels"], skills, problems)
+    summ = summarize_session(items, history, sess["created"], sess["start_levels"], mix_skills, mix_problems)
     st.title("Session done")
     st.subheader(summ.headline)
     st.dataframe(pd.DataFrame([{
@@ -352,11 +539,14 @@ st.caption(f"{version_id} · {problem.topic} · {problem.difficulty} · "
 
 skill = skill_of[problem.id]
 lesson = lessons.get(skill.id)
+# A Foundation check's lesson belongs to its unit on the path, not to a skill.
+unit_lesson = next((lessons[u.lesson] for u in units if u.lesson and skill.path_only
+                    and any(x.ref == problem.id for x in u.problem_steps)), None)
 attempt_id = s.open_attempts.get(version_id)
 
 # The learn stage: a skill's lesson comes before its first problem (skippable).
 if (lesson and skill.id not in lessons_read and not skill_now[skill.id].started
-        and attempt_id is None and mode in ("today", "all")):
+        and attempt_id is None and mode == "all"):
     st.info(f"📖 New skill: **{skill.name}**. Read this short lesson first "
             f"(about {lesson.minutes} min), then the problem.")
     st.subheader(lesson.title)
@@ -370,18 +560,33 @@ if (lesson and skill.id not in lessons_read and not skill_now[skill.id].started
         st.rerun()
     st.stop()
 
-if problem.id in learning_problems:
+untimed = bool(step and step.untimed)
+if step:
+    st.caption({"check": "Check: solve it without revealing the answer. Hints are fine, and there's no timer.",
+                "guided": "Guided: solve it without revealing the answer. Use hints as you need them; no timer.",
+                "independent": "On your own: solve it with no hints and no reveal. Extra submits are fine."}[step.kind])
+    if unit.lesson:
+        with st.expander(f"📖 Lesson: {lessons[unit.lesson].title}"):
+            show_lesson(lessons[unit.lesson])
+elif problem.id in learning_problems:
     st.caption("🌱 Learning stage for this skill: hints are welcome, and solving at all is progress. "
                "Clean solves (no hints, first submit) come next and move you up a level.")
     if lesson:
         with st.expander(f"📖 Lesson: {lesson.title}"):
             show_lesson(lesson)
+if unit_lesson and not step:
+    with st.expander(f"📖 Lesson: {unit_lesson.title}"):
+        show_lesson(unit_lesson)
 
 if attempt_id is None:
-    st.write("The prompt and the clock start together. Target: under "
-             f"{clock(TARGET_SECONDS)}, including explaining your approach.")
+    if untimed:
+        st.write("Take the time you need. Start shows the question.")
+    else:
+        st.write("The prompt and the clock start together. Target: under "
+                 f"{clock(TARGET_SECONDS)}, including explaining your approach.")
     if st.button("Start", type="primary", key="start"):
-        s.open_attempts[version_id] = log.start(problem, variant_id=variant_id, is_retry=is_retry)
+        s.open_attempts[version_id] = log.start(problem, variant_id=variant_id, is_retry=is_retry,
+                                                untimed=untimed)
         if drilling:
             s["drill_pinned"] = item
         st.rerun()
@@ -409,7 +614,8 @@ def show_clock(started_at: datetime, solved_seconds: float | None) -> None:
 
 left, right = st.columns([4, 1])
 with right:
-    show_clock(attempt.started_at, attempt.seconds_to_solve)
+    if not attempt.untimed:
+        show_clock(attempt.started_at, attempt.seconds_to_solve)
 with left:
     st.markdown(prompt)
 
@@ -439,6 +645,10 @@ st.subheader("1 · Outline your answer" if is_concept else "1 · Explain your ap
 if attempt.explained_at is None:
     text = st.text_area(
         ("Jot down the points you plan to make, in the order you'll make them." if is_concept else
+         "Say it in your own words: what goes in, what you do to it, and what comes back."
+         if is_python and step and step.kind == "check" else
+         "Say it in your own words: which tables you need, which rows you keep, and what you return."
+         if step and step.kind == "check" else
          "Say it the way you would out loud: the steps, the data structures, the edge cases."
          if is_python else
          "Say it the way you would out loud: which tables, how they join, what you filter and group on."),
@@ -489,9 +699,12 @@ hint_clicked = b3.button(f"Hint ({attempt.hints_used}/{len(HINT_LEVELS)})", key=
                          disabled=locked or attempt.hints_used >= len(HINT_LEVELS),
                          width="stretch")
 reveal_clicked = b4.button("Reveal answer", key="reveal",
-                           disabled=attempt.submissions == 0 or attempt.revealed,
-                           help="Unlocks after your first submit.", width="stretch")
-new_clicked = b5.button("New attempt", key="new", width="stretch")
+                           disabled=attempt.submissions == 0 or attempt.revealed or attempt.solved,
+                           help="Unlocks after your first submit. Once you've solved it, the reference "
+                                "answer is at the bottom of the page.", width="stretch")
+# On the path, a try that used help moves on to another version instead of starting this one over.
+new_clicked = b5.button("New attempt", key="new", width="stretch",
+                        disabled=step is not None and (attempt.hints_used > 0 or attempt.submissions > 0))
 
 try:
     if run_clicked:
@@ -589,8 +802,30 @@ elif "grade" in out:
 if attempt.solved:
     first = "right on the first submit" if attempt.first_submit_correct else \
         f"{attempt.submissions} submits"
-    st.success(f"Solved in {clock(attempt.seconds_to_solve)} · {first} · "
-               f"{attempt.hints_used} hint(s){' · answer revealed' if attempt.revealed else ''}")
+    st.success((f"Solved · {first} · " if attempt.untimed else
+                f"Solved in {clock(attempt.seconds_to_solve)} · {first} · ")
+               + f"{attempt.hints_used} hint(s){' · answer revealed' if attempt.revealed else ''}")
+
+if step and (attempt.solved or attempt.revealed):
+    if step.key in course.unit(unit.id).done:
+        unit_now = course.unit(unit.id)
+        if attempt_passes(step.kind, attempt) and unit_now.passed:
+            st.success(f"Unit passed: {unit.name}")
+        following = next((x for x in unit.problem_steps if x.key not in unit_now.done), None)
+        if st.button("Continue →", key="path_next", type="primary"):
+            open_step(following or (None if unit_now.passed else step))
+            st.rerun()
+    else:
+        st.info("You solved this one with hints. Try another version without them to pass this step."
+                if attempt.solved and not attempt.revealed else
+                "Seeing the answer doesn't pass this step. Re-read the lesson, then try another version.")
+        c1, c2 = st.columns(2)
+        if c1.button("Try another version", key="path_retry", type="primary", width="stretch"):
+            open_step(step)
+            st.rerun()
+        if unit.lesson and c2.button("Re-read the lesson", key="path_lesson", width="stretch"):
+            open_step(unit.steps[0])
+            st.rerun()
 
 if mode == "today" and (attempt.solved or attempt.revealed):
     order = [i.version_id for i in items]
@@ -601,8 +836,8 @@ if mode == "today" and (attempt.solved or attempt.revealed):
         st.session_state.pop("today_item", None)
         st.rerun()
 
-if attempt.revealed:
-    with st.expander("Example answer" if is_concept else "Reference answer", expanded=True):
+if attempt.revealed or attempt.solved:
+    with st.expander("Example answer" if is_concept else "Reference answer", expanded=attempt.revealed):
         if is_concept:
             st.markdown(answer)
             st.caption("One good answer. Yours doesn't need the same words, just the same points.")

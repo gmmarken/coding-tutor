@@ -1,0 +1,43 @@
+id: sql-040
+track: sql
+topic: basics/case
+difficulty: easy
+title: Size bands for deployments
+prompt: |
+  Label every deployment by size: fewer than 25 seats is 'small', 25 to 99 is
+  'medium', and 100 or more is 'large'. If the seat count is missing, the label
+  is 'unknown'.
+
+  Return deployment_id and size_band. Row order doesn't matter.
+tables: [deployments]
+reference: |
+  SELECT deployment_id,
+         CASE WHEN seats IS NULL THEN 'unknown'
+              WHEN seats < 25 THEN 'small'
+              WHEN seats < 100 THEN 'medium'
+              ELSE 'large'
+         END AS size_band
+  FROM deployments
+order_matters: false
+hints:
+  - There are four labels. Which one would a missing seat count get if you don't plan for it?
+  - The first true WHEN wins, and a NULL is never less than anything. Test for the missing value first, then go from smallest to largest.
+  - "SELECT deployment_id, CASE WHEN seats ___ THEN 'unknown' WHEN seats ___ THEN 'small' WHEN seats ___ THEN 'medium' ELSE ___ END AS size_band FROM deployments"
+variants:
+  - id: sql-040-v1
+    prompt: |
+      Label every customer for the compliance team: 'regulated' if the industry is
+      healthcare, public sector or financial services, 'unknown' if the industry is
+      missing, and 'commercial' otherwise.
+
+      Return customer_id and segment. Row order doesn't matter.
+      The exact values are 'healthcare', 'public sector' and 'financial services'.
+    tables: [customers]
+    reference: |
+      SELECT customer_id,
+             CASE WHEN industry IS NULL THEN 'unknown'
+                  WHEN industry IN ('healthcare', 'public sector', 'financial services') THEN 'regulated'
+                  ELSE 'commercial'
+             END AS segment
+      FROM customers
+tags: [case, null]

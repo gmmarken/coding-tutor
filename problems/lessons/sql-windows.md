@@ -23,18 +23,18 @@ function(...) OVER (PARTITION BY <group> ORDER BY <order> [frame])
 
 ## Worked example
 
-> Each customer's most recent ticket (higher ticket_id wins a tie).
+> Each customer's most recently started deployment (higher deployment_id wins a tie).
 
-Plan: *number each customer's tickets from newest to oldest, keep number 1.*
+Plan: *number each customer's deployments from newest to oldest, keep number 1.*
 
 ```sql
-SELECT customer_id, ticket_id, opened_at
+SELECT customer_id, deployment_id, started_at
 FROM (
-    SELECT customer_id, ticket_id, opened_at,
+    SELECT customer_id, deployment_id, started_at,
            ROW_NUMBER() OVER (PARTITION BY customer_id
-                              ORDER BY opened_at DESC, ticket_id DESC) AS rn
-    FROM tickets
-) AS t
+                              ORDER BY started_at DESC, deployment_id DESC) AS rn
+    FROM deployments
+) AS d
 WHERE rn = 1
 ```
 

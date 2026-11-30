@@ -1,0 +1,37 @@
+id: sql-045
+track: sql
+topic: basics/left-join
+difficulty: easy
+title: Live deployments per enterprise customer
+prompt: |
+  For every enterprise customer (plan_tier 'enterprise'), count its live deployments
+  (status 'live'). Customers with none should show 0.
+
+  Return customer_id and live_deployments. Row order doesn't matter.
+tables: [customers, deployments]
+reference: |
+  SELECT c.customer_id, COUNT(d.deployment_id) AS live_deployments
+  FROM customers AS c
+  LEFT JOIN deployments AS d ON d.customer_id = c.customer_id AND d.status = 'live'
+  WHERE c.plan_tier = 'enterprise'
+  GROUP BY c.customer_id
+order_matters: false
+hints:
+  - Every enterprise customer must be in the result. How many rows should there be?
+  - Keep every customer with LEFT JOIN. "Live" is about the second table, so put it in the ON. Then count the second table's id, which is NULL when nothing matched.
+  - "SELECT c.customer_id, COUNT(___) FROM customers AS c LEFT JOIN deployments AS d ON ___ AND ___ WHERE ___ GROUP BY ___"
+variants:
+  - id: sql-045-v1
+    prompt: |
+      For every growth customer (plan_tier 'growth'), count its open tickets (status
+      'open'). Customers with none should show 0.
+
+      Return customer_id and open_tickets. Row order doesn't matter.
+    tables: [customers, tickets]
+    reference: |
+      SELECT c.customer_id, COUNT(t.ticket_id) AS open_tickets
+      FROM customers AS c
+      LEFT JOIN tickets AS t ON t.customer_id = c.customer_id AND t.status = 'open'
+      WHERE c.plan_tier = 'growth'
+      GROUP BY c.customer_id
+tags: [left-join, count, on-vs-where]

@@ -1,0 +1,39 @@
+id: sql-038
+track: sql
+topic: basics/sorting
+difficulty: easy
+title: Ten largest Compass deployments
+prompt: |
+  List the 10 largest deployments of Compass that are live and in prod, by seats.
+
+  Return deployment_id, seats and started_at, with the most seats first. When seats
+  are equal, the most recently started comes first. If they're still equal, the
+  smaller deployment_id comes first. Row order matters.
+tables: [deployments]
+reference: |
+  SELECT deployment_id, seats, started_at
+  FROM deployments
+  WHERE product = 'Compass' AND status = 'live' AND environment = 'prod'
+  ORDER BY seats DESC, started_at DESC, deployment_id
+  LIMIT 10
+order_matters: true
+hints:
+  - Filter first, then sort, then cut to 10. The question gives you three sort columns, in order.
+  - DESC applies only to the column right before it. Two of the three sort columns go largest (or latest) first, so each of those needs its own DESC.
+  - "SELECT ___ FROM deployments WHERE ___ ORDER BY seats ___, started_at ___, deployment_id LIMIT ___"
+variants:
+  - id: sql-038-v1
+    prompt: |
+      List the first 12 open tickets (status 'open'), sorted by category A to Z.
+
+      Return ticket_id, category and opened_at. Within a category, the most recently
+      opened comes first. If they're still equal, the smaller ticket_id comes first.
+      Row order matters.
+    tables: [tickets]
+    reference: |
+      SELECT ticket_id, category, opened_at
+      FROM tickets
+      WHERE status = 'open'
+      ORDER BY category, opened_at DESC, ticket_id
+      LIMIT 12
+tags: [order-by, limit, tie-breaker]

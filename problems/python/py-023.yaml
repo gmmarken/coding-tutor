@@ -1,0 +1,56 @@
+id: py-023
+track: python
+topic: fundamentals/dicts
+difficulty: easy
+title: Seats for each product
+prompt: |
+  Write `seats_by_product(rows)`. Each row is a pair, [product, seats]. Return a dict
+  with the total seats for each product. An empty list gives {}.
+function: seats_by_product
+starter: |
+  def seats_by_product(rows):
+      ...
+solution: |
+  def seats_by_product(rows):
+      totals = {}
+      for product, seats in rows:
+          totals[product] = totals.get(product, 0) + seats
+      return totals
+tests:
+  - {args: [[["Atlas", 50], ["Beacon", 10], ["Atlas", 25]]], expected: {Atlas: 75, Beacon: 10}}
+  - {args: [[]], expected: {}}
+  - {args: [[["Compass", 0], ["Compass", 5], ["Compass", 5]]], expected: {Compass: 10}}
+  - {args: [[["Beacon", 100]]], expected: {Beacon: 100}}
+hints:
+  - A product can appear many times. What should happen the first time you see it, and every time after that?
+  - Keep a dict of running totals. get(key, 0) gives you the total so far, or 0 the first time.
+  - |
+    def seats_by_product(rows):
+        totals = ___
+        for product, seats in rows:
+            totals[___] = totals.get(___, 0) + ___
+        return ___
+variants:
+  - id: py-023-v1
+    prompt: |
+      Write `minutes_by_agent(calls)`. Each call is a dict such as
+      {"agent": "Sam", "minutes": 12}. Return a dict with the total minutes for each
+      agent. An empty list gives {}.
+    function: minutes_by_agent
+    starter: |
+      def minutes_by_agent(calls):
+          ...
+    solution: |
+      def minutes_by_agent(calls):
+          totals = {}
+          for call in calls:
+              agent = call["agent"]
+              totals[agent] = totals.get(agent, 0) + call["minutes"]
+          return totals
+    tests:
+      - args: [[{agent: Sam, minutes: 12}, {agent: Lee, minutes: 5}, {agent: Sam, minutes: 8}]]
+        expected: {Sam: 20, Lee: 5}
+      - {args: [[]], expected: {}}
+      - args: [[{agent: Kim, minutes: 3}, {agent: Kim, minutes: 0}, {agent: Kim, minutes: 4}]]
+        expected: {Kim: 7}
+tags: [dicts, running-total]

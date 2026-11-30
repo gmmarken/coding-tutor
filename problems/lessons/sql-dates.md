@@ -19,25 +19,25 @@ and date mistakes are silent: off by a day, a month or a time zone.
 
 ## Worked example
 
-> Tickets opened per month in 2025.
+> Tickets closed per month in the first quarter of 2026.
 
-Plan: *filter to 2025 with a half-open range, truncate each opened_at to its month, count.*
+Plan: *filter to the quarter with a half-open range, truncate each closed_at to its month,
+count.*
 
 ```sql
-SELECT CAST(date_trunc('month', opened_at) AS DATE) AS month, COUNT(*) AS tickets
+SELECT CAST(date_trunc('month', closed_at) AS DATE) AS month, COUNT(*) AS closed_tickets
 FROM tickets
-WHERE opened_at >= TIMESTAMP '2025-01-01' AND opened_at < TIMESTAMP '2026-01-01'
+WHERE closed_at >= TIMESTAMP '2026-01-01' AND closed_at < TIMESTAMP '2026-04-01'
 GROUP BY 1
 ORDER BY 1
 ```
 
-And average days from kickoff to go-live, only for deployments that went live:
+And the average days from sending an invoice to being paid, paid invoices only:
 
 ```sql
-SELECT product, ROUND(AVG(went_live_at - started_at), 1) AS avg_days_to_live
-FROM deployments
-WHERE went_live_at IS NOT NULL
-GROUP BY product
+SELECT ROUND(AVG(paid_date - invoice_date), 1) AS avg_days_to_pay
+FROM invoices
+WHERE status = 'paid'
 ```
 
 ## Traps

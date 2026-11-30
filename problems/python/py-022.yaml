@@ -1,0 +1,58 @@
+id: py-022
+track: python
+topic: fundamentals/lists-and-loops
+difficulty: easy
+title: Over the limit
+prompt: |
+  Write `over_limit(seats, limit)` that takes a list of seat counts and returns a new
+  list with the ones that are strictly more than `limit`, in their original order. If
+  there are none, return an empty list.
+function: over_limit
+starter: |
+  def over_limit(seats, limit):
+      ...
+solution: |
+  def over_limit(seats, limit):
+      result = []
+      for count in seats:
+          if count > limit:
+              result.append(count)
+      return result
+tests:
+  - {args: [[50, 5, 120, 80], 60], expected: [120, 80]}
+  - {args: [[10, 20], 20], expected: []}
+  - {args: [[], 5], expected: []}
+  - {args: [[7, 7, 3], 5], expected: [7, 7]}
+hints:
+  - "Think of the three parts: what you start with, what you do to each value, and what you return."
+  - Start with an empty list, append each value that passes the test, and return the list after the loop, level with "for".
+  - |
+    def over_limit(seats, limit):
+        result = ___
+        for count in seats:
+            if ___:
+                result.___(count)
+        return ___
+variants:
+  - id: py-022-v1
+    prompt: |
+      Write `short_titles(titles, max_length)` that takes a list of ticket titles and
+      returns a new list with the ones that have at most `max_length` characters, in
+      their original order. If there are none, return an empty list.
+    function: short_titles
+    starter: |
+      def short_titles(titles, max_length):
+          ...
+    solution: |
+      def short_titles(titles, max_length):
+          result = []
+          for title in titles:
+              if len(title) <= max_length:
+                  result.append(title)
+          return result
+    tests:
+      - {args: [["Login fails", "Export", "Page is slow", "SSO"], 6], expected: ["Export", "SSO"]}
+      - {args: [["Billing question"], 5], expected: []}
+      - {args: [[], 10], expected: []}
+      - {args: [["abc", "abcd", "abc"], 3], expected: ["abc", "abc"]}
+tags: [lists, loops, append]

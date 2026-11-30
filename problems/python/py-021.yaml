@@ -1,0 +1,49 @@
+id: py-021
+track: python
+topic: fundamentals/functions-and-strings
+difficulty: easy
+title: Build a ticket label
+prompt: |
+  Write `ticket_label(priority, title)` that returns a label such as
+  "P1: Login page is down".
+
+  Both inputs were typed by hand. Remove spaces from both ends of each one, and
+  make the priority upper case. Leave the title's own letters alone.
+function: ticket_label
+starter: |
+  def ticket_label(priority, title):
+      ...
+solution: |
+  def ticket_label(priority, title):
+      return f"{priority.strip().upper()}: {title.strip()}"
+tests:
+  - {args: [" p1", "Login page is down "], expected: "P1: Login page is down"}
+  - {args: ["P3", "Export to CSV fails"], expected: "P3: Export to CSV fails"}
+  - {args: ["p2 ", "  API key expired"], expected: "P2: API key expired"}
+  - {args: ["p4", ""], expected: "P4: "}
+hints:
+  - Clean each input first, then join the two cleaned pieces with a colon and a space.
+  - "strip() trims both ends and upper() changes the case, and you can chain them. An f-string puts values into text: f\"{a}: {b}\"."
+  - |
+    def ticket_label(priority, title):
+        return f"{priority.___().___()}: {title.___()}"
+variants:
+  - id: py-021-v1
+    prompt: |
+      Write `work_email(first, last)` that returns an address such as
+      "ada.lovelace@example.com".
+
+      Both names were typed by hand. Remove spaces from both ends of each one, and
+      make them lower case.
+    function: work_email
+    starter: |
+      def work_email(first, last):
+          ...
+    solution: |
+      def work_email(first, last):
+          return f"{first.strip().lower()}.{last.strip().lower()}@example.com"
+    tests:
+      - {args: [" Ada", "Lovelace "], expected: "ada.lovelace@example.com"}
+      - {args: ["GRACE", "Hopper"], expected: "grace.hopper@example.com"}
+      - {args: ["sam", " lee "], expected: "sam.lee@example.com"}
+tags: [functions, strings, f-strings]

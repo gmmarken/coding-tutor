@@ -1,14 +1,14 @@
 # coding-tutor
 
 A local practice app for live SQL, Python and spoken-concept interview rounds:
-36 SQL problems, 20 Python problems and 15 spoken concept prompts, each with a variant
-for repeat drill. All seven steps of the plan are built.
+47 SQL problems, 28 Python problems and 15 spoken concept prompts, each with a variant
+for repeat drill, arranged as one path: Foundation, then Execution, then Test.
 **AI to learn, not AI to do:** the model can coach, but it never writes your answer
 and never decides whether you got it right. Grading is deterministic.
 
 ## Plan of attack
 
-Each step builds on the one before it. With step 5 done, the SQL track is complete: 30 problems, each with a variant.
+Each step builds on the one before it.
 
 1. ✅ **Foundation:** repo, synthetic data generator, problem format and loader.
 2. ✅ **Grader:** SQL sandbox (SELECT only, timeout, row cap), result-set comparison, attempt log.
@@ -27,6 +27,14 @@ Each step builds on the one before it. With step 5 done, the SQL track is comple
     grow; window functions now run easy → medium → hard.
 11. ✅ **Session feedback:** when a Today session ends, a summary of how each item went,
     level-ups, what comes back for review and when, what's next, and a Markdown download.
+12. ✅ **Path and home page:** three stages with unlock rules and skipping, one Continue button,
+    and the modes cut to Path, Practice, Library and Progress. Uses the existing content.
+13. ✅ **Foundation content:** 18 short one-idea lessons, each with its own check and variant,
+    from SELECT and basic Python to joins, dates and pandas. No lesson's code answers any problem.
+14. **"I'm stuck" help:** coaching with follow-up questions on problems and lessons, with the
+    same answer-leak check.
+15. **Execution content:** smaller topic lessons, and multi-step projects.
+16. **Test stage:** the difficulty ramp, timed mocks, capstones and more hard problems.
 
 Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.
 
@@ -52,12 +60,27 @@ Close its Terminal window to stop it. Or run it directly:
 .venv/bin/streamlit run app.py
 ```
 
-Pick a problem and press **Start**. The prompt and the 5-minute clock appear together.
+Press **Continue**, then **Start** on a problem. The prompt and (outside Foundation) the
+5-minute clock appear together.
 Explain your approach in 8+ words to unlock the editor. **Run** shows your rows without
 grading. **Submit** grades and logs. **Hint** shows the next of three hints. **Reveal**
-unlocks after your first submit. **New attempt** starts the problem over.
+unlocks after your first submit; once you've solved it, the reference answer is shown anyway
+and doesn't count against you. **New attempt** starts the problem over.
 
-**Today** (the default): a mixed session of 5 items across SQL, Python and concepts. Due
+**Path** (the default) has three stages, and **Continue** always opens the next thing to do:
+
+| Stage | Each unit | A step passes when |
+|---|---|---|
+| **Foundation** | a lesson, then checks on it, no timer | you solve it without revealing the answer (hints are fine) |
+| **Execution** | a lesson, a guided problem, then problems on your own | guided: same as a check; on your own: no hints, no reveal (extra submits are fine) |
+| **Test** | practice only, the mixed session below | open-ended |
+
+Units unlock in order. A miss sends you back to the lesson and a different version. You can
+test out of a lesson, skip a unit or skip a whole stage; a skip is recorded as a skip, never a
+pass, and can be undone. Concepts are an optional track, under **Practice**. The map is
+`problems/course.yaml`; the rules are `tutor/course.py`.
+
+**Mixed session** (Practice, opens in the Test stage): 5 items across SQL and Python. Due
 reviews come first, then new skills (in teaching order, at most two in the learning stage at
 once, and only after their prerequisites), then your next step up in each skill you've
 started. Each skill has a level, from New, through Learning (solved one, help is fine), to one
@@ -65,10 +88,8 @@ level per difficulty passed. Passing a difficulty takes clean solves on 2 differ
 or variants. Two misses in a row at a level step you back one difficulty. Rules:
 `tutor/skills.py`; the map of problems to skills: `problems/skills.yaml`.
 
-**Lessons**: before your first problem in a skill, a short lesson appears: the idea, a
-worked example, common traps and a self-check (you can skip it). While you're still learning
-the skill it stays one click away on each problem, and the **Lessons** mode lets you read any
-of them whenever you like. Files: `problems/lessons/<skill-id>.md`. Every code block in them
+**Lessons**: the idea, a worked example, common traps and a self-check. On the path the lesson
+stays one click away on each problem, and **Library** lets you read any of them whenever you like. Files: `problems/lessons/<skill-id>.md`. Every code block in them
 is run by the tests.
 
 When you finish all five, the page shows a **session summary**: how each item went
@@ -76,11 +97,11 @@ When you finish all five, the page shows a **session summary**: how each item we
 what's next in each skill, and which new skill unlocks next (and what it's waiting on). You
 can download it as Markdown. Rules: `tutor/summary.py`.
 
-**Drill queue** (sidebar): any problem you didn't solve *cleanly* (right on the first
-submit, no hints, no reveal, under 5:00) goes into the queue and stays there until you do.
+**Review queue** (Practice): any problem you didn't solve *cleanly* (right on the first
+submit, no hints, no reveal, under 5:00; untimed path steps have no time target) goes into the queue and stays there until you do.
 It offers an untried hand-written variant straight away (a new question on the same skill),
 otherwise a retry of the version you did longest ago, due one day after your last attempt.
-Rules: `tutor/drill.py`. The planned 30 problems: `docs/sql-problem-plan.md`.
+Rules: `tutor/drill.py`. The first 30 SQL problems: `docs/sql-problem-plan.md`.
 
 **Progress** (sidebar): clean-solve rate, first-submit accuracy, share solved under 5:00,
 median solve time, coverage, streak and drill queue, then the same numbers by topic and by
@@ -91,7 +112,7 @@ summary (counts only, no answers or code) you can share as a record of practice.
 .venv/bin/python -m tutor.progress --out practice-log.md
 ```
 
-**Python track** (sidebar **Track**): fundamentals, pandas, easy algorithm problems and
+**Python track**: fundamentals, pandas, easy algorithm problems and
 bug-fix problems. The editor starts with a stub (or the buggy code, for bug-fix problems).
 **Run** checks the examples shown with the prompt; **Submit** runs every test, including
 hidden edge cases. Your code runs in a separate, isolated Python process with a timeout and
@@ -173,9 +194,10 @@ most. Reveal unlocks only after a submit.
 | `tutor/pyrunner.py`, `tutor/_pychild.py` | Runs and grades Python answers in an isolated child process. |
 | `tutor/ai_hints.py` | Claude-written hints, the leak check and the fallback. |
 | `tutor/concepts.py` | Rubric scoring for the spoken concept prompts. |
-| `tutor/skills.py` | Skill levels, unlock rules and the Today session. |
+| `tutor/skills.py` | Skill levels and the mixed session. |
 | `problems/skills.yaml` | Which problems belong to which skill, in teaching order. |
-| `tutor/lessons.py`, `problems/lessons/` | Lessons for the learn stage, one per skill. |
+| `tutor/course.py`, `problems/course.yaml` | The path: stages, units, unlock and skip rules. |
+| `tutor/lessons.py`, `problems/lessons/` | Lessons, one per skill or path unit. |
 | `tutor/summary.py` | The end-of-session summary. |
 | `tutor/drill.py` | The repeat-drill queue. |
 | `tutor/attempts.py` | The attempt log and the practice rules. |

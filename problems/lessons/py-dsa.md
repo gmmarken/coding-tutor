@@ -17,22 +17,21 @@ bar is a correct, reasonably efficient answer and a clear explanation of its cos
 
 ## Worked example
 
-> Return the first id that repeats while scanning left to right, or `None`.
+> Return the first id in `incoming` that isn't in `known`, or `None`.
 
-Slow idea: for each id, look back through everything before it. That's O(n squared).
-Better: remember what you've seen.
+Slow idea: for each incoming id, look through the whole `known` list. That's O(n times m).
+Better: put the known ids in a set first.
 
 ```python
-def first_duplicate(ids):
-    seen = set()
-    for x in ids:            # one pass: O(n)
-        if x in seen:        # instant lookup
+def first_unknown(incoming, known):
+    known_ids = set(known)       # one pass over known: O(m)
+    for x in incoming:           # one pass over incoming: O(n)
+        if x not in known_ids:   # instant lookup
             return x
-        seen.add(x)
     return None
 ```
 
-Say the complexity out loud: *one pass, O(n) time, and O(n) extra memory for the set.*
+Say the complexity out loud: *O(n + m) time, and O(m) extra memory for the set.*
 
 ## Traps
 

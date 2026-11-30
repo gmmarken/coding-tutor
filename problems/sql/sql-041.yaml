@@ -1,0 +1,42 @@
+id: sql-041
+track: sql
+topic: basics/aggregates
+difficulty: easy
+title: Outage tickets in four numbers
+prompt: |
+  Summarise the tickets in the 'outage' category in one row: how many tickets there
+  are, how many different customers opened one, how many have a closing time, and
+  when the latest one was opened.
+
+  Return ticket_count, customer_count, with_closed_at and latest_opened, in that order.
+tables: [tickets]
+reference: |
+  SELECT COUNT(*) AS ticket_count,
+         COUNT(DISTINCT customer_id) AS customer_count,
+         COUNT(closed_at) AS with_closed_at,
+         MAX(opened_at) AS latest_opened
+  FROM tickets
+  WHERE category = 'outage'
+order_matters: false
+hints:
+  - Three of the four numbers are counts, and each one counts something different.
+  - COUNT(*) counts rows, COUNT(column) skips NULLs, and COUNT(DISTINCT column) counts different values. The latest date is the largest one.
+  - "SELECT COUNT(___), COUNT(DISTINCT ___), COUNT(___), ___(opened_at) FROM tickets WHERE ___"
+variants:
+  - id: sql-041-v1
+    prompt: |
+      Summarise the Atlas deployments that are live and in prod, in one row: how many
+      deployments, how many different customers, total seats, and average seats over the
+      deployments that have a seat count (rounded to 1 decimal place).
+
+      Return deployment_count, customer_count, total_seats and avg_seats, in that order.
+      The exact values are 'Atlas', 'live' and 'prod'.
+    tables: [deployments]
+    reference: |
+      SELECT COUNT(*) AS deployment_count,
+             COUNT(DISTINCT customer_id) AS customer_count,
+             SUM(seats) AS total_seats,
+             ROUND(AVG(seats), 1) AS avg_seats
+      FROM deployments
+      WHERE product = 'Atlas' AND status = 'live' AND environment = 'prod'
+tags: [count, distinct, null, aggregates]

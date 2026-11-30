@@ -1,0 +1,38 @@
+id: sql-047
+track: sql
+topic: basics/dates
+difficulty: easy
+title: Tickets opened per month
+prompt: |
+  Count the tickets opened in each month of the second quarter of 2026 (April, May
+  and June, all of every day). opened_at is a timestamp.
+
+  Return month (the first day of the month) and tickets, earliest month first.
+  Row order matters.
+tables: [tickets]
+reference: |
+  SELECT CAST(date_trunc('month', opened_at) AS DATE) AS month, COUNT(*) AS tickets
+  FROM tickets
+  WHERE opened_at >= TIMESTAMP '2026-04-01' AND opened_at < TIMESTAMP '2026-07-01'
+  GROUP BY CAST(date_trunc('month', opened_at) AS DATE)
+  ORDER BY month
+order_matters: true
+hints:
+  - Pick the first moment to include, and the first moment to leave out. Then turn each timestamp into its month.
+  - A timestamp has a time of day, so a range that ends on June 30 stops at midnight. Use >= the first day and < the day after the last. date_trunc rounds down to the month.
+  - "SELECT CAST(date_trunc('month', ___) AS DATE) AS month, COUNT(*) FROM tickets WHERE ___ >= ___ AND ___ < ___ GROUP BY ___ ORDER BY ___"
+variants:
+  - id: sql-047-v1
+    prompt: |
+      Count the tickets closed in each month of the first half of 2026 (January to
+      June, all of every day). closed_at is a timestamp.
+
+      Return month (the first day of the month) and closed_tickets, earliest month first.
+      Row order matters.
+    reference: |
+      SELECT CAST(date_trunc('month', closed_at) AS DATE) AS month, COUNT(*) AS closed_tickets
+      FROM tickets
+      WHERE closed_at >= TIMESTAMP '2026-01-01' AND closed_at < TIMESTAMP '2026-07-01'
+      GROUP BY CAST(date_trunc('month', closed_at) AS DATE)
+      ORDER BY month
+tags: [dates, half-open, date-trunc]
