@@ -1,0 +1,165 @@
+id: py-029
+track: python
+topic: pandas/merge
+difficulty: easy
+title: Every customer with a ticket count
+prompt: |
+  `customers` has columns customer_id and company_name. `tickets` has ticket_id and
+  customer_id. Write `ticket_counts(customers, tickets)` that returns a DataFrame with the
+  columns customer_id and tickets: how many tickets each customer has, with 0 for customers
+  who have none. Row order doesn't matter.
+function: ticket_counts
+order_matters: false
+starter: |
+  import pandas as pd
+
+  def ticket_counts(customers, tickets):
+      ...
+solution: |
+  import pandas as pd
+
+  def ticket_counts(customers, tickets):
+      counts = tickets.groupby("customer_id").size().reset_index(name="tickets")
+      out = customers.merge(counts, on="customer_id", how="left")
+      out["tickets"] = out["tickets"].fillna(0)
+      return out[["customer_id", "tickets"]]
+tests:
+- args:
+  - df:
+    - customer_id: 1
+      company_name: Acme
+    - customer_id: 2
+      company_name: Beta
+    - customer_id: 3
+      company_name: Cobalt
+  - df:
+    - ticket_id: 10
+      customer_id: 1
+    - ticket_id: 11
+      customer_id: 1
+    - ticket_id: 12
+      customer_id: 3
+  expected:
+    df:
+    - customer_id: 1
+      tickets: 2
+    - customer_id: 2
+      tickets: 0
+    - customer_id: 3
+      tickets: 1
+- args:
+  - df:
+    - customer_id: 7
+      company_name: Delta
+  - df:
+    - ticket_id: 1
+      customer_id: 9
+    - ticket_id: 2
+      customer_id: 9
+  expected:
+    df:
+    - customer_id: 7
+      tickets: 0
+- args:
+  - df:
+    - customer_id: 5
+      company_name: Echo
+    - customer_id: 6
+      company_name: Fox
+  - df:
+    - ticket_id: 1
+      customer_id: 5
+    - ticket_id: 2
+      customer_id: 6
+    - ticket_id: 3
+      customer_id: 6
+    - ticket_id: 4
+      customer_id: 6
+  expected:
+    df:
+    - customer_id: 5
+      tickets: 1
+    - customer_id: 6
+      tickets: 3
+hints:
+- Customers with no tickets must stay. Which table goes first, and which kind of merge keeps it whole?
+- Count tickets per customer first, so each customer has one row to match. Then a left merge, and fill
+  the gaps in the count with 0.
+- |
+  import pandas as pd
+
+  def ticket_counts(customers, tickets):
+      counts = tickets.groupby(___).size().reset_index(name=___)
+      out = customers.merge(counts, on=___, how=___)
+      out["tickets"] = out["tickets"].___(0)
+      return out[[___, ___]]
+variants:
+- id: py-029-v1
+  prompt: |
+    `customers` has columns customer_id and company_name. `deployments` has deployment_id,
+    customer_id and seats. Write `seat_totals(customers, deployments)` that returns a DataFrame
+    with the columns company_name and seats: each customer's total seats, with 0 for customers
+    who have no deployment. Row order doesn't matter.
+  function: seat_totals
+  starter: |
+    import pandas as pd
+
+    def seat_totals(customers, deployments):
+        ...
+  solution: |
+    import pandas as pd
+
+    def seat_totals(customers, deployments):
+        totals = deployments.groupby("customer_id")["seats"].sum().reset_index(name="seats")
+        out = customers.merge(totals, on="customer_id", how="left")
+        out["seats"] = out["seats"].fillna(0)
+        return out[["company_name", "seats"]]
+  tests:
+  - args:
+    - df:
+      - customer_id: 1
+        company_name: Acme
+      - customer_id: 2
+        company_name: Beta
+    - df:
+      - deployment_id: 10
+        customer_id: 1
+        seats: 50
+      - deployment_id: 11
+        customer_id: 1
+        seats: 25
+      - deployment_id: 12
+        customer_id: 9
+        seats: 5
+    expected:
+      df:
+      - company_name: Acme
+        seats: 75
+      - company_name: Beta
+        seats: 0
+  - args:
+    - df:
+      - customer_id: 3
+        company_name: Cobalt
+      - customer_id: 4
+        company_name: Delta
+    - df:
+      - deployment_id: 1
+        customer_id: 3
+        seats: 10
+      - deployment_id: 2
+        customer_id: 4
+        seats: 100
+      - deployment_id: 3
+        customer_id: 4
+        seats: 5
+    expected:
+      df:
+      - company_name: Cobalt
+        seats: 10
+      - company_name: Delta
+        seats: 105
+tags:
+- pandas
+- merge
+- fillna

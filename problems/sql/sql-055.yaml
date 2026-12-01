@@ -1,0 +1,60 @@
+id: sql-055
+track: sql
+topic: project/usage-report
+difficulty: medium
+title: 'Usage report 1: clean monthly numbers'
+prompt: |
+  Start the usage report for April to June 2026. The pipeline loads some events twice, either as an identical
+  row or under a new event_id. Treat events with the same deployment_id, user_id, event_type and
+  event_ts as one.
+
+  For each product and month, count the different users and the events, without the repeats.
+  Return product, month (the first day of the month, as a date), users and events. Row order
+  doesn't matter.
+tables:
+- usage_events
+- deployments
+reference: |
+  WITH real_events AS (
+      SELECT DISTINCT deployment_id, user_id, event_type, event_ts
+      FROM usage_events
+      WHERE event_ts >= TIMESTAMP '2026-04-01' AND event_ts < TIMESTAMP '2026-07-01'
+  )
+  SELECT d.product, CAST(date_trunc('month', e.event_ts) AS DATE) AS month,
+         COUNT(DISTINCT e.user_id) AS users, COUNT(*) AS events
+  FROM real_events AS e
+  JOIN deployments AS d ON d.deployment_id = e.deployment_id
+  GROUP BY d.product, CAST(date_trunc('month', e.event_ts) AS DATE)
+order_matters: false
+hints:
+- What makes two rows the same event here? It isn't the event_id.
+- Take the distinct business keys in a CTE first, with the dates filtered. Then join to deployments for
+  the product and group by product and month.
+- WITH real_events AS (SELECT DISTINCT ___ FROM usage_events WHERE ___) SELECT d.product, CAST(date_trunc('month',
+  ___) AS DATE), COUNT(DISTINCT ___), COUNT(*) FROM real_events AS e JOIN deployments AS d ON ___ GROUP
+  BY ___, ___
+variants:
+- id: sql-055-v1
+  prompt: |
+    Start the usage report for January to March 2026. The pipeline loads some events twice, either as an identical
+    row or under a new event_id. Treat events with the same deployment_id, user_id, event_type and
+    event_ts as one.
+
+    For each product and month, count the different users and the events, without the repeats.
+    Return product, month (the first day of the month, as a date), users and events. Row order
+    doesn't matter.
+  reference: |
+    WITH real_events AS (
+        SELECT DISTINCT deployment_id, user_id, event_type, event_ts
+        FROM usage_events
+        WHERE event_ts >= TIMESTAMP '2026-01-01' AND event_ts < TIMESTAMP '2026-04-01'
+    )
+    SELECT d.product, CAST(date_trunc('month', e.event_ts) AS DATE) AS month,
+           COUNT(DISTINCT e.user_id) AS users, COUNT(*) AS events
+    FROM real_events AS e
+    JOIN deployments AS d ON d.deployment_id = e.deployment_id
+    GROUP BY d.product, CAST(date_trunc('month', e.event_ts) AS DATE)
+tags:
+- project
+- dedup
+- dates

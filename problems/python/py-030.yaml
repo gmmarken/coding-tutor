@@ -1,0 +1,133 @@
+id: py-030
+track: python
+topic: pandas/reshape
+difficulty: easy
+title: Environments as columns
+prompt: |
+  `deployments` has columns product and environment ("prod" or "staging"). Write
+  `by_environment(deployments)` that returns one row per product with the columns product,
+  prod and staging, each a count. Both columns must always be there, with 0 where there are
+  none. Row order doesn't matter.
+function: by_environment
+order_matters: false
+starter: |
+  import pandas as pd
+
+  def by_environment(deployments):
+      ...
+solution: |
+  import pandas as pd
+
+  def by_environment(deployments):
+      table = pd.crosstab(deployments["product"], deployments["environment"])
+      table = table.reindex(columns=["prod", "staging"], fill_value=0)
+      table.columns.name = None
+      return table.reset_index()
+tests:
+- args:
+  - df:
+    - product: Atlas
+      environment: prod
+    - product: Atlas
+      environment: prod
+    - product: Atlas
+      environment: staging
+    - product: Beacon
+      environment: prod
+  expected:
+    df:
+    - product: Atlas
+      prod: 2
+      staging: 1
+    - product: Beacon
+      prod: 1
+      staging: 0
+- args:
+  - df:
+    - product: Compass
+      environment: staging
+  expected:
+    df:
+    - product: Compass
+      prod: 0
+      staging: 1
+- args:
+  - df:
+    - product: Atlas
+      environment: prod
+    - product: Beacon
+      environment: prod
+  expected:
+    df:
+    - product: Atlas
+      prod: 1
+      staging: 0
+    - product: Beacon
+      prod: 1
+      staging: 0
+hints:
+- Which column's values become the rows, and which become the columns?
+- crosstab counts each pair. If a value never appears it gets no column, so reindex the columns with a
+  fill value, then move the product back to a column.
+- |
+  import pandas as pd
+
+  def by_environment(deployments):
+      table = pd.crosstab(deployments[___], deployments[___])
+      table = table.reindex(columns=[___, ___], fill_value=___)
+      table.columns.name = None
+      return table.___()
+variants:
+- id: py-030-v1
+  prompt: |
+    `tickets` has columns category and status ("open" or "closed"). Write `by_outcome(tickets)`
+    that returns one row per category with the columns category, open and closed, each a count.
+    Both columns must always be there, with 0 where there are none. Row order doesn't matter.
+  function: by_outcome
+  starter: |
+    import pandas as pd
+
+    def by_outcome(tickets):
+        ...
+  solution: |
+    import pandas as pd
+
+    def by_outcome(tickets):
+        table = pd.crosstab(tickets["category"], tickets["status"])
+        table = table.reindex(columns=["open", "closed"], fill_value=0)
+        table.columns.name = None
+        return table.reset_index()
+  tests:
+  - args:
+    - df:
+      - category: bug
+        status: open
+      - category: bug
+        status: closed
+      - category: bug
+        status: closed
+      - category: billing
+        status: closed
+    expected:
+      df:
+      - category: bug
+        open: 1
+        closed: 2
+      - category: billing
+        open: 0
+        closed: 1
+  - args:
+    - df:
+      - category: outage
+        status: open
+      - category: outage
+        status: open
+    expected:
+      df:
+      - category: outage
+        open: 2
+        closed: 0
+tags:
+- pandas
+- crosstab
+- reindex

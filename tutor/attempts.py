@@ -139,6 +139,13 @@ class AttemptLog:
         with self._con() as con:
             return [Attempt(*r) for r in con.execute(sql + " ORDER BY attempt_id", params).fetchall()]
 
+    def accepted_answer(self, problem_id: str) -> tuple[str | None, str] | None:
+        """Your latest accepted answer to a problem, as (version, code). A project's later steps show it."""
+        with self._con() as con:
+            return con.execute(
+                "SELECT a.variant_id, s.code FROM submissions s JOIN attempts a USING (attempt_id) "
+                "WHERE a.problem_id = ? AND s.correct ORDER BY s.submission_id DESC LIMIT 1", [problem_id]).fetchone()
+
     # --- the practice loop -------------------------------------------------------------
     def start(self, problem: Problem, variant_id: str | None = None, is_retry: bool = False,
               untimed: bool = False) -> int:

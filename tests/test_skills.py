@@ -35,7 +35,7 @@ def state(skill_id, attempts):
 def test_every_problem_is_in_exactly_one_skill():
     mapped = [pid for s in S for pid in s.problem_ids]
     assert sorted(mapped) == sorted(p.id for p in P) and len(mapped) == len(set(mapped))
-    assert len(S) == 17 and sum(s.path_only for s in S) == 2 and {s.track for s in S} == {"sql", "python", "concept"}
+    assert len(S) == 19 and sum(s.path_only for s in S) == 4 and {s.track for s in S} == {"sql", "python", "concept"}
 
 
 def test_bad_maps_are_rejected(tmp_path):

@@ -1,0 +1,158 @@
+id: py-034
+track: python
+topic: project/usage-report
+difficulty: medium
+title: 'Usage report 4: the summary lines'
+prompt: |
+  Finish the report. Write `summary_lines(history)`, where history maps each product to its
+  events per month, oldest first. Return one line per product, A to Z, about its last two
+  months:
+
+  - "Atlas: 100 -> 120 (+20.0%)", with a sign and 1 decimal place
+  - "Beacon: 0 -> 40 (new)" when the earlier month is 0
+  - "Compass: 40 (no earlier month)" when there's only one month
+
+  Leave out a product with no months at all.
+function: summary_lines
+starter: |
+  def summary_lines(history):
+      ...
+solution: |
+  def summary_lines(history):
+      lines = []
+      for product in sorted(history):
+          months = history[product]
+          if not months:
+              continue
+          if len(months) == 1:
+              lines.append(f"{product}: {months[0]} (no earlier month)")
+              continue
+          before, now = months[-2], months[-1]
+          if before == 0:
+              change = "new"
+          else:
+              change = f"{100 * (now - before) / before:+.1f}%"
+          lines.append(f"{product}: {before} -> {now} ({change})")
+      return lines
+tests:
+- args:
+  - Beacon:
+    - 40
+    - 30
+    Atlas:
+    - 90
+    - 100
+    - 120
+  expected:
+  - 'Atlas: 100 -> 120 (+20.0%)'
+  - 'Beacon: 40 -> 30 (-25.0%)'
+- args:
+  - Compass:
+    - 40
+  expected:
+  - 'Compass: 40 (no earlier month)'
+- args:
+  - Beacon:
+    - 0
+    - 40
+    Atlas: []
+  expected:
+  - 'Beacon: 0 -> 40 (new)'
+- args:
+  - Atlas:
+    - 3
+    - 2
+  expected:
+  - 'Atlas: 3 -> 2 (-33.3%)'
+- args:
+  - Atlas:
+    - 5
+    - 0
+  expected:
+  - 'Atlas: 5 -> 0 (-100.0%)'
+- args:
+  - {}
+  expected: []
+hints:
+- 'List the special cases first: no months, one month, and an earlier month of zero.'
+- 'Handle each special case before the normal one. An f-string can format the number: :+.1f gives a sign
+  and one decimal place.'
+- |
+  def summary_lines(history):
+      lines = []
+      for product in sorted(history):
+          months = history[product]
+          if not ___:
+              continue
+          if len(months) == ___:
+              lines.append(___)
+              continue
+          before, now = ___, ___
+          change = "new" if ___ else f"{___:+.1f}%"
+          lines.append(f"{product}: {before} -> {now} ({change})")
+      return lines
+variants:
+- id: py-034-v1
+  prompt: |
+    Finish the report. Write `drop_alerts(history, limit)`, where history maps each region to its
+    weekly tickets, oldest first. Compare each region's last two weeks. Return one line per region
+    that dropped by at least `limit` percent, A to Z, such as "EMEA: down 25.0% (40 -> 30)", with
+    1 decimal place. Leave out a region with fewer than two weeks, or whose earlier week is 0.
+  function: drop_alerts
+  starter: |
+    def drop_alerts(history, limit):
+        ...
+  solution: |
+    def drop_alerts(history, limit):
+        lines = []
+        for region in sorted(history):
+            weeks = history[region]
+            if len(weeks) < 2 or weeks[-2] == 0:
+                continue
+            before, now = weeks[-2], weeks[-1]
+            drop = 100 * (before - now) / before
+            if drop >= limit:
+                lines.append(f"{region}: down {drop:.1f}% ({before} -> {now})")
+        return lines
+  tests:
+  - args:
+    - NA:
+      - 10
+      - 20
+      - 10
+      EMEA:
+      - 40
+      - 30
+    - 25
+    expected:
+    - 'EMEA: down 25.0% (40 -> 30)'
+    - 'NA: down 50.0% (20 -> 10)'
+  - args:
+    - APAC:
+      - 5
+      NA:
+      - 0
+      - 4
+      LATAM: []
+    - 1
+    expected: []
+  - args:
+    - NA:
+      - 10
+      - 12
+      EMEA:
+      - 100
+      - 80
+    - 25
+    expected: []
+  - args:
+    - NA:
+      - 3
+      - 2
+    - 10
+    expected:
+    - 'NA: down 33.3% (3 -> 2)'
+tags:
+- project
+- formatting
+- edge-cases

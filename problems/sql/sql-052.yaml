@@ -1,0 +1,52 @@
+id: sql-052
+track: sql
+topic: project/account-review
+difficulty: medium
+title: 'Account review 2: recent tickets'
+prompt: |
+  Next, support load. For every enterprise customer (plan_tier 'enterprise'), count the tickets opened in
+  the second quarter of 2026 (April 1 to June 30, all day), and how many of those are still
+  open (status 'open'). Show 0 where there are none.
+
+  Return customer_id, q2_tickets and still_open. Row order doesn't matter.
+tables:
+- customers
+- tickets
+reference: |
+  SELECT c.customer_id, COUNT(t.ticket_id) AS q2_tickets,
+         COUNT(CASE WHEN t.status = 'open' THEN t.ticket_id END) AS still_open
+  FROM customers AS c
+  LEFT JOIN tickets AS t
+    ON t.customer_id = c.customer_id
+   AND t.opened_at >= TIMESTAMP '2026-04-01' AND t.opened_at < TIMESTAMP '2026-07-01'
+  WHERE c.plan_tier = 'enterprise'
+  GROUP BY c.customer_id
+order_matters: false
+hints:
+- Two counts from the same joined rows. What makes a row count for the second one?
+- Put the quarter in the ON so nobody is dropped. COUNT skips NULL, so a CASE that gives the ticket id
+  only for open tickets counts just those.
+- SELECT c.customer_id, COUNT(___), COUNT(CASE WHEN ___ THEN ___ END) FROM customers AS c LEFT JOIN tickets
+  AS t ON ___ AND ___ AND ___ WHERE ___ GROUP BY ___
+variants:
+- id: sql-052-v1
+  prompt: |
+    Next, support load. For every growth customer (plan_tier 'growth'), count the tickets opened in
+    the second quarter of 2026 (April 1 to June 30, all day), and how many of those are still
+    open (status 'open'). Show 0 where there are none.
+
+    Return customer_id, q2_tickets and still_open. Row order doesn't matter.
+  reference: |
+    SELECT c.customer_id, COUNT(t.ticket_id) AS q2_tickets,
+           COUNT(CASE WHEN t.status = 'open' THEN t.ticket_id END) AS still_open
+    FROM customers AS c
+    LEFT JOIN tickets AS t
+      ON t.customer_id = c.customer_id
+     AND t.opened_at >= TIMESTAMP '2026-04-01' AND t.opened_at < TIMESTAMP '2026-07-01'
+    WHERE c.plan_tier = 'growth'
+    GROUP BY c.customer_id
+tags:
+- project
+- left-join
+- conditional-count
+- dates

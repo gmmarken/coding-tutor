@@ -3,7 +3,9 @@
 # foundation: a lesson, then an immediate check on it. No timer. A check passes when it's
 #             solved without revealing the answer (hints are fine).
 # execution:  a lesson on a harder topic, a guided problem (hints are fine), then
-#             independent problems (no hints, no reveal).
+#             independent problems (no hints, no reveal). A project is a unit with a brief and no
+#             lesson: several steps, SQL or Python, each passed like a guided problem. Each step
+#             shows your own accepted answers to the steps before it.
 # The Test stage isn't listed here: it's mixed practice over every SQL and Python problem.
 #
 # No problem may be answered by any lesson's code (a test checks).
@@ -119,50 +121,147 @@ foundation:
     checks: [sql-047]
 
 execution:
-  - id: e-sql-joins
-    name: SQL joins, advanced
+  - id: e-sql-ctes
+    name: "SQL: building in steps"
     track: sql
-    lesson: sql-joins-advanced
-    guided: [sql-016]
-    independent: [sql-029, sql-020]
+    lesson: e-sql-ctes
+    guided: [sql-048]
+    independent: [sql-049]
 
-  - id: e-pandas
-    name: pandas
+  - id: e-py-ranking
+    name: "Python: sorting and ranking"
     track: python
-    lesson: py-pandas
-    guided: [py-009]
-    independent: [py-008, py-010]
+    lesson: e-py-ranking
+    guided: [py-005]
+    independent: [py-016]
 
-  - id: e-sql-dates
-    name: SQL dates
+  - id: e-sql-fan-out
+    name: "SQL: joins that multiply rows"
     track: sql
-    lesson: sql-dates
+    lesson: e-sql-fan-out
+    guided: [sql-015]
+    independent: [sql-021]
+
+  - id: e-py-dates
+    name: "Python: dates"
+    track: python
+    lesson: e-py-dates
+    guided: [py-031]
+    independent: [py-013]
+
+  - id: e-sql-exists
+    name: "SQL: EXISTS and NOT EXISTS"
+    track: sql
+    lesson: e-sql-exists
+    guided: [sql-001]
+    independent: [sql-020]
+
+  - id: e-py-lookups
+    name: "Python: one pass with a lookup"
+    track: python
+    lesson: e-py-lookups
+    guided: [py-032]
+    independent: [py-012]
+
+  - id: e-sql-reconcile
+    name: "SQL: comparing two lists"
+    track: sql
+    lesson: e-sql-reconcile
+    guided: [sql-016]
+    independent: [sql-050]
+
+  - id: e-py-pandas-merge
+    name: "pandas: joining tables"
+    track: python
+    lesson: e-py-pandas-merge
+    guided: [py-029]
+    independent: [py-008]
+
+  - id: e-sql-durations
+    name: "SQL: durations and moving cutoffs"
+    track: sql
+    lesson: e-sql-durations
     guided: [sql-027]
-    independent: [sql-007, sql-008]
+    independent: [sql-008, sql-029]
+
+  - id: e-project-accounts
+    name: "Project: account review"
+    track: sql
+    brief: |
+      You support a software company's customer team. Before quarterly reviews they want one
+      table showing each customer's live seats, recent tickets, money owed and a health label.
+      Build it in four steps. The first three are the pieces, and the last one puts them
+      together.
+    project: [sql-051, sql-052, sql-053, sql-054]
 
   - id: e-py-debugging
-    name: Reading and fixing code
+    name: "Python: reading and fixing code"
     track: python
     lesson: py-debugging
     guided: [py-014]
     independent: [py-015]
 
-  - id: e-sql-windows
-    name: SQL window functions
+  - id: e-sql-window
+    name: "SQL: a group's number on every row"
     track: sql
-    lesson: sql-windows
-    guided: [sql-032]
-    independent: [sql-010, sql-012]
+    lesson: e-sql-window
+    guided: [sql-031]
+    independent: [sql-018, sql-014]
 
-  - id: e-py-dsa
-    name: Easy algorithms
+  - id: e-py-pandas-clean
+    name: "pandas: gaps and repeats"
     track: python
-    lesson: py-dsa
-    guided: [py-013]
+    lesson: e-py-pandas-clean
+    guided: [py-009]
+    independent: [py-011]
+
+  - id: e-sql-row-number
+    name: "SQL: the latest one for each"
+    track: sql
+    lesson: e-sql-row-number
+    guided: [sql-032]
+    independent: [sql-009]
+
+  - id: e-sql-top-n
+    name: "SQL: top N in each group"
+    track: sql
+    lesson: e-sql-top-n
+    guided: [sql-010]
+    independent: [sql-022]
+
+  - id: e-py-pandas-reshape
+    name: "pandas: turning values into columns"
+    track: python
+    lesson: e-py-pandas-reshape
+    guided: [py-030]
+    independent: [py-010]
+
+  - id: e-sql-lag
+    name: "SQL: comparing with the row before"
+    track: sql
+    lesson: e-sql-lag
+    guided: [sql-011]
+    independent: [sql-023]
+
+  - id: e-sql-running
+    name: "SQL: running totals and moving averages"
+    track: sql
+    lesson: e-sql-running
+    guided: [sql-012]
+    independent: [sql-024]
 
   - id: e-sql-dedup
-    name: SQL dedup and CTEs
+    name: "SQL: finding and removing duplicates"
     track: sql
-    lesson: sql-dedup-ctes
+    lesson: e-sql-dedup
     guided: [sql-034]
     independent: [sql-013, sql-028]
+
+  - id: e-project-usage
+    name: "Project: usage report"
+    track: mixed
+    brief: |
+      The product team wants a monthly usage report, and the events have repeats in them. Clean
+      and count in SQL, add the trend, then shape the rows in Python and write the summary lines
+      a manager would read.
+    project: [sql-055, sql-056, py-033, py-034]

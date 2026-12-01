@@ -1,0 +1,47 @@
+id: sql-051
+track: sql
+topic: project/account-review
+difficulty: medium
+title: 'Account review 1: live seats'
+prompt: |
+  Start the account review. For every enterprise customer (plan_tier 'enterprise'), add up the seats
+  of its live prod deployments (status 'live', environment 'prod'). Show 0 for a customer
+  with none, or whose live prod deployments have no seat counts.
+
+  Return customer_id and live_seats. Row order doesn't matter.
+tables:
+- customers
+- deployments
+reference: |
+  SELECT c.customer_id, COALESCE(SUM(d.seats), 0) AS live_seats
+  FROM customers AS c
+  LEFT JOIN deployments AS d
+    ON d.customer_id = c.customer_id AND d.status = 'live' AND d.environment = 'prod'
+  WHERE c.plan_tier = 'enterprise'
+  GROUP BY c.customer_id
+order_matters: false
+hints:
+- Every customer in the tier must be in the result. Which table do you start from?
+- LEFT JOIN to deployments, with both deployment conditions in the ON. A SUM over nothing is NULL, so
+  it needs COALESCE.
+- SELECT c.customer_id, COALESCE(SUM(___), 0) FROM customers AS c LEFT JOIN deployments AS d ON ___ AND
+  ___ AND ___ WHERE ___ GROUP BY ___
+variants:
+- id: sql-051-v1
+  prompt: |
+    Start the account review. For every growth customer (plan_tier 'growth'), add up the seats
+    of its live prod deployments (status 'live', environment 'prod'). Show 0 for a customer
+    with none, or whose live prod deployments have no seat counts.
+
+    Return customer_id and live_seats. Row order doesn't matter.
+  reference: |
+    SELECT c.customer_id, COALESCE(SUM(d.seats), 0) AS live_seats
+    FROM customers AS c
+    LEFT JOIN deployments AS d
+      ON d.customer_id = c.customer_id AND d.status = 'live' AND d.environment = 'prod'
+    WHERE c.plan_tier = 'growth'
+    GROUP BY c.customer_id
+tags:
+- project
+- left-join
+- coalesce

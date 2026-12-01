@@ -408,9 +408,9 @@ def test_lessons_mode(fresh):
     goto(fresh, "lessons")
     assert not fresh.exception
     assert fresh.title[0].value == "SQL: choosing rows and columns"  # path order
-    assert any("0 of 33 read" in c.value for c in fresh.sidebar.caption)
+    assert any("0 of 50 read" in c.value for c in fresh.sidebar.caption)
     fresh.button(key="mark_read").click().run()
-    assert any("1 of 33 read" in c.value for c in fresh.sidebar.caption)
+    assert any("1 of 50 read" in c.value for c in fresh.sidebar.caption)
     goto(fresh, "progress")
     table = fresh.dataframe[0].value
     assert table.loc[table["Skill"] == "SQL joins, the basics", "Next"].item() == "read the lesson"
@@ -537,7 +537,7 @@ def test_independent_step_needs_a_solve_without_hints(new_user):
     at = new_user
     at.button(key="skip_stage_foundation").click().run()
     at.button(key="continue").click().run()
-    assert at.title[0].value == "SQL joins, advanced"
+    assert at.title[0].value == "SQL: building in steps (CTEs)"
     at.button(key="lesson_skip").click().run()
     answer_open_problem(at, hint=True)           # guided: a hint is fine
     at.button(key="path_next").click().run()
@@ -579,7 +579,7 @@ def test_a_new_user_can_pass_every_foundation_unit_in_order(new_user):
             assert not at.exception, u.id
     assert at.title[0].value == "Your path"
     at.button(key="continue").click().run()
-    assert at.title[0].value == "SQL joins, advanced"
+    assert at.title[0].value == "SQL: building in steps (CTEs)"
     assert len(AttemptLog(paths.ATTEMPTS_DB).history()) == 19
 
 
@@ -697,3 +697,46 @@ def test_library_lessons_have_the_coach_but_concepts_do_not(fresh):
     assert has(fresh, "stuck")
     fresh.selectbox(key="lesson_pick").set_value("c-apis").run()
     assert not fresh.exception and not has(fresh, "stuck")
+
+
+# --- Execution and projects -------------------------------------------------------------------
+
+def test_every_execution_unit_can_be_passed_in_order(new_user):
+    at = new_user
+    at.button(key="skip_stage_foundation").click().run()
+    for u in (u for u in UNITS if u.stage == "execution"):
+        at.button(key="continue").click().run()
+        if u.lesson:
+            at.button(key="lesson_done").click().run()
+        for _ in u.problem_steps:
+            answer_open_problem(at)
+            at.button(key="path_next").click().run()
+            assert not at.exception, u.id
+        assert at.title[0].value == "Your path", u.id
+    assert at.button(key="continue").label.startswith("Continue: start a mixed session")
+
+
+def test_a_project_step_shows_the_brief_and_your_earlier_answers(new_user):
+    at = new_user
+    ids = [u.id for u in UNITS]
+    AttemptLog(paths.ATTEMPTS_DB).skip_units(ids[:ids.index("e-project-accounts")])
+    at.run()
+    at.button(key="continue").click().run()
+    assert any("Before quarterly reviews" in i.value for i in at.info)
+    assert not any("Your answer to step" in e.label for e in at.expander)
+    answer_open_problem(at)
+    at.button(key="path_next").click().run()
+    mine = [e for e in at.expander if e.label == "Your answer to step 1: Account review 1: live seats"]
+    assert mine and "live_seats" in mine[0].code[0].value
+    answer_open_problem(at, right=False)
+    at.button(key="reveal").click().run()
+    assert any("Try another version." in i.value and "lesson" not in i.value for i in at.info)
+    assert not has(at, "path_lesson")
+    at.button(key="path_retry").click().run()     # the variant is about another tier
+    assert any("another version of the question" in c.value for c in at.caption)
+
+
+def test_home_page_shows_projects(new_user):
+    labels = [e.label for e in new_user.expander]
+    assert any(lb.endswith("Project: account review · SQL") for lb in labels)
+    assert any(lb.endswith("Project: usage report · SQL and Python") for lb in labels)

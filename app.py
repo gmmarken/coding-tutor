@@ -32,11 +32,11 @@ from tutor.summary import RESULT_TEXT, summarize_session, to_markdown, when
 TRACKS = {"sql": "SQL", "python": "Python", "concept": "Concepts"}
 STAGE_INFO = {
     "foundation": "One idea at a time: a short lesson, then a check on it. No timer.",
-    "execution": "Harder topics: a lesson, a guided problem, then problems on your own.",
+    "execution": "Harder topics: a lesson, a guided problem, then problems on your own. Two projects put them together.",
     "test": "Practice only: mixed SQL and Python that gets harder as you do.",
 }
 KIND_LABEL = {"lesson": "Lesson", "check": "Check", "guided": "Guided problem",
-              "independent": "On your own"}
+              "independent": "On your own", "project": "Project step"}
 STATUS_ICON = {"passed": "✅", "skipped": "⏭️", "current": "▶️", "locked": "🔒"}
 
 st.set_page_config(page_title="Coding tutor", page_icon="🧮", layout="wide")
@@ -285,9 +285,11 @@ def unit_row(u) -> None:
     """One unit on the home page, with its steps and what you can do with it."""
     n, total = len(u.done), len(u.unit.steps)
     label = (f"{STATUS_ICON[u.status]} {u.unit.name}"
-             + ("" if u.unit.name.startswith(("SQL", "Python", "pandas")) else f" · {TRACKS[u.unit.track]}")
+             + ("" if u.unit.name.startswith(("SQL", "Python", "pandas")) else f" · {TRACKS.get(u.unit.track, 'SQL and Python')}")
              + (" · skipped" if u.status == "skipped" else f" · {n} of {total}" if n and not u.passed else ""))
     with st.expander(label, expanded=False):
+        if u.unit.brief:
+            st.markdown(u.unit.brief)
         for x in u.unit.steps:
             icon = "✅" if x.key in u.done else "◻️"
             st.markdown(f"{icon} {KIND_LABEL[x.kind]}: {step_title(x)}")
@@ -641,10 +643,21 @@ untimed = bool(step and step.untimed)
 if step:
     st.caption({"check": "Check: solve it without revealing the answer. Hints are fine, and there's no timer.",
                 "guided": "Guided: solve it without revealing the answer. Use hints as you need them; no timer.",
+                "project": "Project step: solve it without revealing the answer. Hints are fine, and there's no timer.",
                 "independent": "On your own: solve it with no hints, no AI coach and no reveal. Extra submits are fine."}[step.kind])
     if unit.lesson:
         with st.expander(f"📖 Lesson: {lessons[unit.lesson].title}"):
             show_lesson(lessons[unit.lesson])
+    if unit.brief:
+        st.info(f"**{unit.name}.** {unit.brief}")
+        order = [x.ref for x in unit.problem_steps]
+        for n, pid in enumerate(order[:order.index(problem.id)], 1):
+            if earlier := log.accepted_answer(pid):
+                with st.expander(f"Your answer to step {n}: {by_id[pid].title}"):
+                    st.code(earlier[1], language="python" if by_id[pid].track == "python" else "sql")
+                    if bool(earlier[0]) != bool(variant_id):
+                        st.caption("This one answered another version of the question, so check its filters "
+                                   "before you reuse it.")
 elif problem.id in learning_problems:
     st.caption("🌱 Learning stage for this skill: hints are welcome, and solving at all is progress. "
                "Clean solves (no hints, first submit) come next and move you up a level.")
@@ -912,7 +925,8 @@ if step and (attempt.solved or attempt.revealed):
     else:
         st.info("You solved this one with help. Try another version without hints or the coach to pass this step."
                 if attempt.solved and not attempt.revealed else
-                "Seeing the answer doesn't pass this step. Re-read the lesson, then try another version.")
+                "Seeing the answer doesn't pass this step. "
+                + ("Re-read the lesson, then try another version." if unit.lesson else "Try another version."))
         c1, c2 = st.columns(2)
         if c1.button("Try another version", key="path_retry", type="primary", width="stretch"):
             open_step(step)

@@ -1,0 +1,49 @@
+id: sql-053
+track: sql
+topic: project/account-review
+difficulty: medium
+title: 'Account review 3: money owed'
+prompt: |
+  Now billing. For every enterprise customer (plan_tier 'enterprise'), add up its open invoices (status
+  'open'), showing 0 if there are none, and find the latest paid_date among its paid invoices
+  (status 'paid'), leaving it empty (NULL) if there isn't one.
+
+  Return customer_id, open_usd and last_paid. Row order doesn't matter.
+tables:
+- customers
+- invoices
+reference: |
+  SELECT c.customer_id,
+         COALESCE(SUM(CASE WHEN i.status = 'open' THEN i.amount_usd END), 0) AS open_usd,
+         MAX(CASE WHEN i.status = 'paid' THEN i.paid_date END) AS last_paid
+  FROM customers AS c
+  LEFT JOIN invoices AS i ON i.customer_id = c.customer_id
+  WHERE c.plan_tier = 'enterprise'
+  GROUP BY c.customer_id
+order_matters: false
+hints:
+- The two numbers come from invoices with different statuses. Can one join serve both?
+- LEFT JOIN all invoices, then let a CASE inside each aggregate pick its own rows. Only the sum needs
+  COALESCE.
+- SELECT c.customer_id, COALESCE(SUM(CASE WHEN ___ THEN ___ END), 0), MAX(CASE WHEN ___ THEN ___ END)
+  FROM customers AS c LEFT JOIN invoices AS i ON ___ WHERE ___ GROUP BY ___
+variants:
+- id: sql-053-v1
+  prompt: |
+    Now billing. For every growth customer (plan_tier 'growth'), add up its open invoices (status
+    'open'), showing 0 if there are none, and find the latest paid_date among its paid invoices
+    (status 'paid'), leaving it empty (NULL) if there isn't one.
+
+    Return customer_id, open_usd and last_paid. Row order doesn't matter.
+  reference: |
+    SELECT c.customer_id,
+           COALESCE(SUM(CASE WHEN i.status = 'open' THEN i.amount_usd END), 0) AS open_usd,
+           MAX(CASE WHEN i.status = 'paid' THEN i.paid_date END) AS last_paid
+    FROM customers AS c
+    LEFT JOIN invoices AS i ON i.customer_id = c.customer_id
+    WHERE c.plan_tier = 'growth'
+    GROUP BY c.customer_id
+tags:
+- project
+- left-join
+- conditional-sum

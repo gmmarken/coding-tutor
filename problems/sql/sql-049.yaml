@@ -1,0 +1,67 @@
+id: sql-049
+track: sql
+topic: ctes/group-by-calculated
+difficulty: medium
+title: Customers by billing band
+prompt: |
+  Finance wants to know how many customers fall in each billing band for 2025. Total each
+  customer's non-void invoices dated in 2025, then label the customer: under $10,000 is
+  'small', from $10,000 up to but not including $50,000 is 'medium', $50,000 or more is
+  'large'. Leave out customers with no such invoice.
+
+  Return band and customer_count. Row order doesn't matter.
+tables:
+- invoices
+reference: |
+  WITH billed AS (
+      SELECT customer_id, SUM(amount_usd) AS total_usd
+      FROM invoices
+      WHERE status <> 'void'
+        AND invoice_date >= DATE '2025-01-01' AND invoice_date < DATE '2026-01-01'
+      GROUP BY customer_id
+  ),
+  banded AS (
+      SELECT CASE WHEN total_usd < 10000 THEN 'small'
+                  WHEN total_usd < 50000 THEN 'medium'
+                  ELSE 'large' END AS band
+      FROM billed
+  )
+  SELECT band, COUNT(*) AS customer_count
+  FROM banded
+  GROUP BY band
+order_matters: false
+hints:
+- A band belongs to a customer's total, not to one invoice. What do you need before you can label anyone?
+- 'Three steps: total per customer, label each total with CASE, then count customers per label. Each step
+  is a CTE you can run on its own.'
+- WITH billed AS (SELECT customer_id, SUM(___) AS total_usd FROM invoices WHERE ___ GROUP BY ___), banded
+  AS (SELECT CASE WHEN ___ END AS band FROM billed) SELECT band, COUNT(*) FROM banded GROUP BY ___
+variants:
+- id: sql-049-v1
+  prompt: |
+    Product wants to know how many deployments fall in each activity band for June 2026 (all
+    of every day). Count each deployment's usage events in June (raw rows), then label it:
+    fewer than 10 is 'quiet', 10 to 24 is 'normal', 25 or more is 'busy'. Leave out
+    deployments with no events in June.
+
+    Return band and deployment_count. Row order doesn't matter.
+  reference: |
+    WITH events AS (
+        SELECT deployment_id, COUNT(*) AS n
+        FROM usage_events
+        WHERE event_ts >= TIMESTAMP '2026-06-01' AND event_ts < TIMESTAMP '2026-07-01'
+        GROUP BY deployment_id
+    ),
+    banded AS (
+        SELECT CASE WHEN n < 10 THEN 'quiet' WHEN n < 25 THEN 'normal' ELSE 'busy' END AS band
+        FROM events
+    )
+    SELECT band, COUNT(*) AS deployment_count
+    FROM banded
+    GROUP BY band
+  tables:
+  - usage_events
+tags:
+- cte
+- case
+- group-by

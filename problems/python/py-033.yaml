@@ -1,0 +1,118 @@
+id: py-033
+track: python
+topic: project/usage-report
+difficulty: easy
+title: 'Usage report 3: reshape the rows'
+prompt: |
+  Your query's rows arrive in Python as a list of dicts with "product", "month" (text like
+  "2026-04-01") and "events", in no particular order. Write `by_product(rows)` that returns a
+  dict mapping each product to the list of its events in month order.
+function: by_product
+starter: |
+  def by_product(rows):
+      ...
+solution: |
+  def by_product(rows):
+      groups = {}
+      for row in sorted(rows, key=lambda r: r["month"]):
+          groups.setdefault(row["product"], []).append(row["events"])
+      return groups
+tests:
+- args:
+  - - product: Atlas
+      month: '2026-05-01'
+      events: 120
+    - product: Beacon
+      month: '2026-04-01'
+      events: 40
+    - product: Atlas
+      month: '2026-04-01'
+      events: 100
+    - product: Atlas
+      month: '2026-06-01'
+      events: 90
+  expected:
+    Atlas:
+    - 100
+    - 120
+    - 90
+    Beacon:
+    - 40
+- args:
+  - []
+  expected: {}
+- args:
+  - - product: Compass
+      month: '2026-06-01'
+      events: 0
+    - product: Compass
+      month: '2025-12-01'
+      events: 7
+  expected:
+    Compass:
+    - 7
+    - 0
+hints:
+- What order should the rows be in before you start filling the lists?
+- Sort the rows by month first, so appending keeps the order. Then group them into a dict of lists.
+- |
+  def by_product(rows):
+      groups = {}
+      for row in sorted(rows, key=___):
+          groups.setdefault(___, []).append(___)
+      return groups
+variants:
+- id: py-033-v1
+  prompt: |
+    Your query's rows arrive in Python as a list of dicts with "region", "week" (a number) and
+    "tickets", in no particular order. Write `by_region(rows)` that returns a dict mapping each
+    region to the list of its tickets, latest week first.
+  function: by_region
+  starter: |
+    def by_region(rows):
+        ...
+  solution: |
+    def by_region(rows):
+        groups = {}
+        for row in sorted(rows, key=lambda r: -r["week"]):
+            groups.setdefault(row["region"], []).append(row["tickets"])
+        return groups
+  tests:
+  - args:
+    - - region: NA
+        week: 2
+        tickets: 5
+      - region: NA
+        week: 10
+        tickets: 8
+      - region: EMEA
+        week: 3
+        tickets: 1
+    expected:
+      NA:
+      - 8
+      - 5
+      EMEA:
+      - 1
+  - args:
+    - []
+    expected: {}
+  - args:
+    - - region: APAC
+        week: 1
+        tickets: 0
+      - region: APAC
+        week: 2
+        tickets: 4
+      - region: APAC
+        week: 3
+        tickets: 2
+    expected:
+      APAC:
+      - 2
+      - 4
+      - 0
+tags:
+- project
+- grouping
+- sorting

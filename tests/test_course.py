@@ -224,7 +224,7 @@ def test_no_hard_problems_before_the_test_stage():
 
 
 def test_both_tracks_in_both_stages():
-    assert {u.track for u in F} == {u.track for u in E} == {"sql", "python"}
+    assert {u.track for u in F} == {u.track for u in E if not u.brief} == {"sql", "python"}
 
 
 @pytest.mark.parametrize("pid", sorted(x.ref for u in F for x in u.problem_steps))
@@ -255,7 +255,7 @@ def leaks(lesson, track, practice_db, problems=P):
 @pytest.mark.parametrize("lesson_id", sorted(LESSONS))
 def test_no_lesson_answers_any_problem(practice_db, lesson_id):
     """No code in a lesson may be a correct answer to a problem or variant, on the path or off it."""
-    track = "python" if lesson_id.startswith(("py-", "f-py-")) else "sql"
+    track = "python" if lesson_id.startswith(("py-", "f-py-", "e-py-")) else "sql"
     assert leaks(LESSONS[lesson_id], track, practice_db) == set()
 
 

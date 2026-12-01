@@ -7,6 +7,7 @@ When a step is done:
   lesson       you pressed "I've read it" (or "I know this").
   check        solved without revealing the answer. Hints and extra submits are fine. No timer.
   guided       the same rule as a check.
+  project      one step of a project: the same rule as a check.
   independent  solved with no hints, no AI coach replies and no reveal. Extra submits are fine.
 
 Unlocking is in order: a unit opens when every unit before it is passed or skipped, and a
@@ -30,9 +31,10 @@ from tutor.problems import Problem
 COURSE_FILE = PROBLEMS_DIR / "course.yaml"
 STAGES = ("foundation", "execution")
 STAGE_NAMES = {"foundation": "Foundation", "execution": "Execution", "test": "Test"}
-ROLES = {"foundation": ("check",), "execution": ("guided", "independent")}
-_FIELD = {"check": "checks", "guided": "guided", "independent": "independent"}
+ROLES = {"foundation": ("check",), "execution": ("guided", "independent", "project")}
+_FIELD = {"check": "checks", "guided": "guided", "independent": "independent", "project": "project"}
 PATH_TRACKS = ("sql", "python")
+MIXED = "mixed"           # a project whose steps use both tracks
 
 
 class CourseError(ValueError):
@@ -42,7 +44,7 @@ class CourseError(ValueError):
 @dataclass(frozen=True)
 class Step:
     unit_id: str
-    kind: str                 # lesson | check | guided | independent
+    kind: str                 # lesson | check | guided | independent | project
     ref: str                  # lesson id or problem id
 
     @property
@@ -51,7 +53,7 @@ class Step:
 
     @property
     def untimed(self) -> bool:
-        return self.kind in ("check", "guided")
+        return self.kind in ("check", "guided", "project")
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,7 @@ class Unit:
     stage: str
     lesson: str | None
     steps: tuple[Step, ...]
+    brief: str | None = None   # a project's scenario
 
     @property
     def problem_steps(self) -> tuple[Step, ...]:
@@ -156,9 +159,17 @@ def load_course(problems: list[Problem], lesson_ids: set[str], path: Path = COUR
                                                   for k in ("id", "name", "track")):
                 raise CourseError(f"{where} needs id, name and track")
             where = f"{where} ({u['id']})"
-            if u["track"] not in PATH_TRACKS:
-                raise CourseError(f"{where}: track must be one of {PATH_TRACKS}")
-            allowed = {"id", "name", "track", "lesson", *(_FIELD[r] for r in ROLES[stage])}
+            is_project = stage == "execution" and bool(u.get("project"))
+            if u["track"] not in PATH_TRACKS and not (is_project and u["track"] == MIXED):
+                raise CourseError(f"{where}: track must be one of {PATH_TRACKS}, or {MIXED} for a project")
+            brief = u.get("brief")
+            if is_project and (not isinstance(brief, str) or not brief.strip()):
+                raise CourseError(f"{where}: a project needs a brief")
+            if is_project and (u.get("lesson") or u.get("guided") or u.get("independent")):
+                raise CourseError(f"{where}: a project has only project steps")
+            if brief and not is_project:
+                raise CourseError(f"{where}: only a project has a brief")
+            allowed = {"id", "name", "track", "lesson", "brief", *(_FIELD[r] for r in ROLES[stage])}
             if extra := set(u) - allowed:
                 raise CourseError(f"{where}: {sorted(extra)} not allowed in {stage}")
             once(u["id"], where)
@@ -175,7 +186,7 @@ def load_course(problems: list[Problem], lesson_ids: set[str], path: Path = COUR
                 for pid in u.get(_FIELD[role]) or []:
                     if pid not in by_id:
                         raise CourseError(f"{where}: unknown problem {pid}")
-                    if by_id[pid].track != u["track"]:
+                    if by_id[pid].track not in PATH_TRACKS or u["track"] not in (MIXED, by_id[pid].track):
                         raise CourseError(f"{where}: {pid} is a {by_id[pid].track} problem")
                     if not by_id[pid].variants:
                         raise CourseError(f"{where}: {pid} needs a variant, for a second try")
@@ -183,7 +194,8 @@ def load_course(problems: list[Problem], lesson_ids: set[str], path: Path = COUR
                     steps.append(Step(u["id"], role, pid))
             if not any(x.kind != "lesson" for x in steps):
                 raise CourseError(f"{where}: needs at least one problem")
-            units.append(Unit(u["id"], u["name"], u["track"], stage, lesson, tuple(steps)))
+            units.append(Unit(u["id"], u["name"], u["track"], stage, lesson, tuple(steps),
+                              brief.strip() if brief else None))
     return units
 
 

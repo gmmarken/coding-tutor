@@ -1,0 +1,122 @@
+id: py-031
+track: python
+topic: fundamentals/dates
+difficulty: easy
+title: Days each ticket was open
+prompt: |
+  Write `days_open(tickets, today)`. Each ticket is a dict with "id", "opened" and "closed",
+  dates as text ("2026-06-30"). closed is None if it's still open, and then you measure to
+  `today` (also text). Return a dict from id to the number of days it was open.
+function: days_open
+starter: |
+  from datetime import date
+
+  def days_open(tickets, today):
+      ...
+solution: |
+  from datetime import date
+
+  def days_open(tickets, today):
+      result = {}
+      for t in tickets:
+          end = t["closed"] or today
+          result[t["id"]] = (date.fromisoformat(end) - date.fromisoformat(t["opened"])).days
+      return result
+tests:
+- args:
+  - - id: 1
+      opened: '2026-06-01'
+      closed: '2026-06-11'
+    - id: 2
+      opened: '2026-06-28'
+      closed: null
+  - '2026-06-30'
+  expected:
+    1: 10
+    2: 2
+- args:
+  - []
+  - '2026-06-30'
+  expected: {}
+- args:
+  - - id: 5
+      opened: '2026-02-27'
+      closed: '2026-03-01'
+    - id: 6
+      opened: '2026-06-30'
+      closed: null
+  - '2026-06-30'
+  expected:
+    5: 2
+    6: 0
+hints:
+- What is the end date of a ticket that's still open? Decide that before you convert anything.
+- Choose the end text first, then turn both texts into dates, subtract, and take .days.
+- |
+  from datetime import date
+
+  def days_open(tickets, today):
+      result = {}
+      for t in tickets:
+          end = ___ or ___
+          result[t["id"]] = (date.fromisoformat(___) - date.fromisoformat(___)).___
+      return result
+variants:
+- id: py-031-v1
+  prompt: |
+    Write `renewing_soon(customers, today, days)`. Each customer is a dict with "name" and
+    "renews", a date as text ("2026-07-15") or None. Return the names, in their original order, of
+    customers renewing from `today` (text) up to and including `days` days later.
+  function: renewing_soon
+  starter: |
+    from datetime import date, timedelta
+
+    def renewing_soon(customers, today, days):
+        ...
+  solution: |
+    from datetime import date, timedelta
+
+    def renewing_soon(customers, today, days):
+        start = date.fromisoformat(today)
+        end = start + timedelta(days=days)
+        names = []
+        for c in customers:
+            if c["renews"] is None:
+                continue
+            if start <= date.fromisoformat(c["renews"]) <= end:
+                names.append(c["name"])
+        return names
+  tests:
+  - args:
+    - - name: Acme
+        renews: '2026-07-15'
+      - name: Beta
+        renews: '2026-08-15'
+      - name: Cobalt
+        renews: null
+    - '2026-06-30'
+    - 30
+    expected:
+    - Acme
+  - args:
+    - - name: Delta
+        renews: '2026-07-30'
+      - name: Echo
+        renews: '2026-06-30'
+      - name: Fox
+        renews: '2026-06-29'
+      - name: Golf
+        renews: '2026-07-31'
+    - '2026-06-30'
+    - 30
+    expected:
+    - Delta
+    - Echo
+  - args:
+    - []
+    - '2026-06-30'
+    - 7
+    expected: []
+tags:
+- dates
+- none

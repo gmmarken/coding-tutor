@@ -1,0 +1,79 @@
+id: sql-056
+track: sql
+topic: project/usage-report
+difficulty: medium
+title: 'Usage report 2: month-over-month change'
+prompt: |
+  Add the trend for April to June 2026. The pipeline loads some events twice, so treat events with the same
+  deployment_id, user_id, event_type and event_ts as one. Count the events for each product and
+  month, with the change from the month before. April's change compares with March 2026, so it must not
+  be empty.
+
+  Return product, month (the first day of the month, as a date), events and change, sorted by
+  product and then month. Row order matters.
+tables:
+- usage_events
+- deployments
+reference: |
+  WITH real_events AS (
+      SELECT DISTINCT deployment_id, user_id, event_type, event_ts
+      FROM usage_events
+      WHERE event_ts >= TIMESTAMP '2026-03-01' AND event_ts < TIMESTAMP '2026-07-01'
+  ),
+  monthly AS (
+      SELECT d.product, CAST(date_trunc('month', e.event_ts) AS DATE) AS month, COUNT(*) AS events
+      FROM real_events AS e
+      JOIN deployments AS d ON d.deployment_id = e.deployment_id
+      GROUP BY d.product, CAST(date_trunc('month', e.event_ts) AS DATE)
+  ),
+  compared AS (
+      SELECT product, month, events,
+             events - LAG(events) OVER (PARTITION BY product ORDER BY month) AS change
+      FROM monthly
+  )
+  SELECT product, month, events, change
+  FROM compared
+  WHERE month >= DATE '2026-04-01'
+  ORDER BY product, month
+order_matters: true
+hints:
+- The first month needs a month that isn't in the report. When should that extra month disappear?
+- Clean, then count per product and month from one month early, then LAG within each product, and only
+  then filter to the report's months.
+- WITH real_events AS (___), monthly AS (___), compared AS (SELECT ___, events - LAG(events) OVER (PARTITION
+  BY ___ ORDER BY ___) AS change FROM monthly) SELECT ___ FROM compared WHERE ___ ORDER BY ___
+variants:
+- id: sql-056-v1
+  prompt: |
+    Add the trend for January to March 2026. The pipeline loads some events twice, so treat events with the same
+    deployment_id, user_id, event_type and event_ts as one. Count the events for each product and
+    month, with the change from the month before. January's change compares with December 2025, so it must not
+    be empty.
+
+    Return product, month (the first day of the month, as a date), events and change, sorted by
+    product and then month. Row order matters.
+  reference: |
+    WITH real_events AS (
+        SELECT DISTINCT deployment_id, user_id, event_type, event_ts
+        FROM usage_events
+        WHERE event_ts >= TIMESTAMP '2025-12-01' AND event_ts < TIMESTAMP '2026-04-01'
+    ),
+    monthly AS (
+        SELECT d.product, CAST(date_trunc('month', e.event_ts) AS DATE) AS month, COUNT(*) AS events
+        FROM real_events AS e
+        JOIN deployments AS d ON d.deployment_id = e.deployment_id
+        GROUP BY d.product, CAST(date_trunc('month', e.event_ts) AS DATE)
+    ),
+    compared AS (
+        SELECT product, month, events,
+               events - LAG(events) OVER (PARTITION BY product ORDER BY month) AS change
+        FROM monthly
+    )
+    SELECT product, month, events, change
+    FROM compared
+    WHERE month >= DATE '2026-01-01'
+    ORDER BY product, month
+tags:
+- project
+- lag
+- dedup

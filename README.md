@@ -1,7 +1,7 @@
 # coding-tutor
 
 A local practice app for live SQL, Python and spoken-concept interview rounds:
-47 SQL problems, 28 Python problems and 15 spoken concept prompts, each with a variant
+56 SQL problems, 34 Python problems and 15 spoken concept prompts, each with a variant
 for repeat drill, arranged as one path: Foundation, then Execution, then Test.
 **AI to learn, not AI to do:** the model can coach, but it never writes your answer
 and never decides whether you got it right. Grading is deterministic.
@@ -33,7 +33,8 @@ Each step builds on the one before it.
     from SELECT and basic Python to joins, dates and pandas. No lesson's code answers any problem.
 14. ✅ **"I'm stuck" help:** coaching with follow-up questions on problems and lessons, with the
     answer-leak check, a check for verdicts, and hand-written questions when there's no key.
-15. **Execution content:** smaller topic lessons, and multi-step projects.
+15. ✅ **Execution content:** 18 one-topic units (a lesson, a guided problem, then on your own) and
+    two multi-step projects whose later steps build on your own earlier answers.
 16. **Test stage:** the difficulty ramp, timed mocks, capstones and more hard problems.
 
 Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.
@@ -73,6 +74,7 @@ and doesn't count against you. **New attempt** starts the problem over.
 |---|---|---|
 | **Foundation** | a lesson, then checks on it, no timer | you solve it without revealing the answer (hints are fine) |
 | **Execution** | a lesson, a guided problem, then problems on your own | guided: same as a check; on your own: no hints, no AI coach, no reveal (extra submits are fine) |
+| **Projects** (in Execution) | a brief, then four steps in SQL or Python, no timer; each step shows your own accepted answers so far | same as a check |
 | **Test** | practice only, the mixed session below | open-ended |
 
 Units unlock in order. A miss sends you back to the lesson and a different version. You can

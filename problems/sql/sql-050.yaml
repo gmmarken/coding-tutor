@@ -1,0 +1,60 @@
+id: sql-050
+track: sql
+topic: joins/reconcile
+difficulty: medium
+title: Paying but not live, live but not paying
+prompt: |
+  Two lists should agree: customers with a paid invoice (status 'paid'), and customers with
+  a live deployment (status 'live'). Find every customer_id that is on only one of them.
+
+  Return customer_id and issue, where issue is 'paid, not live' or 'live, not paid'. One row
+  per customer_id. Row order doesn't matter.
+tables:
+- invoices
+- deployments
+reference: |
+  WITH paid AS (
+      SELECT DISTINCT customer_id FROM invoices WHERE status = 'paid'
+  ),
+  live AS (
+      SELECT DISTINCT customer_id FROM deployments WHERE status = 'live'
+  )
+  SELECT COALESCE(p.customer_id, l.customer_id) AS customer_id,
+         CASE WHEN l.customer_id IS NULL THEN 'paid, not live' ELSE 'live, not paid' END AS issue
+  FROM paid AS p
+  FULL OUTER JOIN live AS l ON l.customer_id = p.customer_id
+  WHERE p.customer_id IS NULL OR l.customer_id IS NULL
+order_matters: false
+hints:
+- A difference can be on either side. Which join keeps the unmatched rows of both?
+- Make each list first, one row per customer, with its own filter inside. Then FULL OUTER JOIN, keep the
+  rows where either side is NULL, and COALESCE the id.
+- WITH paid AS (SELECT DISTINCT ___), live AS (SELECT DISTINCT ___) SELECT COALESCE(___, ___), CASE WHEN
+  ___ IS NULL THEN ___ ELSE ___ END FROM paid AS p FULL OUTER JOIN live AS l ON ___ WHERE ___ OR ___
+variants:
+- id: sql-050-v1
+  prompt: |
+    Two lists: customers with an open ticket (tickets.status 'open'), and customers with an
+    open invoice (invoices.status 'open'). Find every customer_id that is on only one of them.
+
+    Return customer_id and issue, where issue is 'ticket only' or 'invoice only'. One row per
+    customer_id. Row order doesn't matter.
+  reference: |
+    WITH t AS (
+        SELECT DISTINCT customer_id FROM tickets WHERE status = 'open'
+    ),
+    i AS (
+        SELECT DISTINCT customer_id FROM invoices WHERE status = 'open'
+    )
+    SELECT COALESCE(t.customer_id, i.customer_id) AS customer_id,
+           CASE WHEN i.customer_id IS NULL THEN 'ticket only' ELSE 'invoice only' END AS issue
+    FROM t
+    FULL OUTER JOIN i ON i.customer_id = t.customer_id
+    WHERE t.customer_id IS NULL OR i.customer_id IS NULL
+  tables:
+  - tickets
+  - invoices
+tags:
+- full-outer-join
+- reconcile
+- cte

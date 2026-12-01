@@ -1,0 +1,116 @@
+id: sql-054
+track: sql
+topic: project/account-review
+difficulty: medium
+title: 'Account review 4: the health label'
+prompt: |
+  Bring it together, one row per enterprise customer (plan_tier 'enterprise'): live_seats (live prod
+  deployments, 0 if none), q2_tickets (opened April 1 to June 30, 2026, all day, 0 if none) and
+  open_usd (open invoices, 0 if none). Then label each customer:
+
+  - 'at risk' if it has 0 live seats, or if it has at least 3 q2_tickets and owes anything
+  - 'watch' if it has at least 3 q2_tickets or owes anything
+  - 'healthy' otherwise
+
+  Return customer_id, live_seats, q2_tickets, open_usd and health. Row order doesn't matter.
+tables:
+- customers
+- deployments
+- tickets
+- invoices
+reference: |
+  WITH seats AS (
+      SELECT customer_id, SUM(seats) AS live_seats
+      FROM deployments
+      WHERE status = 'live' AND environment = 'prod'
+      GROUP BY customer_id
+  ),
+  q2 AS (
+      SELECT customer_id, COUNT(*) AS q2_tickets
+      FROM tickets
+      WHERE opened_at >= TIMESTAMP '2026-04-01' AND opened_at < TIMESTAMP '2026-07-01'
+      GROUP BY customer_id
+  ),
+  owed AS (
+      SELECT customer_id, SUM(amount_usd) AS open_usd
+      FROM invoices
+      WHERE status = 'open'
+      GROUP BY customer_id
+  ),
+  review AS (
+      SELECT c.customer_id,
+             COALESCE(s.live_seats, 0) AS live_seats,
+             COALESCE(q.q2_tickets, 0) AS q2_tickets,
+             COALESCE(o.open_usd, 0) AS open_usd
+      FROM customers AS c
+      LEFT JOIN seats AS s ON s.customer_id = c.customer_id
+      LEFT JOIN q2 AS q ON q.customer_id = c.customer_id
+      LEFT JOIN owed AS o ON o.customer_id = c.customer_id
+      WHERE c.plan_tier = 'enterprise'
+  )
+  SELECT customer_id, live_seats, q2_tickets, open_usd,
+         CASE WHEN live_seats = 0 OR (q2_tickets >= 3 AND open_usd > 0) THEN 'at risk'
+              WHEN q2_tickets >= 3 OR open_usd > 0 THEN 'watch'
+              ELSE 'healthy' END AS health
+  FROM review
+order_matters: false
+hints:
+- Deployments, tickets and invoices are each many per customer. What happens if you join all three to
+  customers directly?
+- One CTE per table with one row per customer, then LEFT JOIN them all to customers and COALESCE. Put
+  the label on top, testing the most serious case first.
+- WITH seats AS (___), q2 AS (___), owed AS (___), review AS (SELECT c.customer_id, COALESCE(___, 0) AS
+  live_seats, ___ FROM customers AS c LEFT JOIN ___ WHERE ___) SELECT ___, CASE WHEN ___ THEN 'at risk'
+  WHEN ___ THEN 'watch' ELSE 'healthy' END FROM review
+variants:
+- id: sql-054-v1
+  prompt: |
+    Bring it together, one row per growth customer (plan_tier 'growth'): live_seats (live prod
+    deployments, 0 if none), q2_tickets (opened April 1 to June 30, 2026, all day, 0 if none) and
+    open_usd (open invoices, 0 if none). Then label each customer:
+
+    - 'at risk' if it has 0 live seats, or if it has at least 3 q2_tickets and owes anything
+    - 'watch' if it has at least 3 q2_tickets or owes anything
+    - 'healthy' otherwise
+
+    Return customer_id, live_seats, q2_tickets, open_usd and health. Row order doesn't matter.
+  reference: |
+    WITH seats AS (
+        SELECT customer_id, SUM(seats) AS live_seats
+        FROM deployments
+        WHERE status = 'live' AND environment = 'prod'
+        GROUP BY customer_id
+    ),
+    q2 AS (
+        SELECT customer_id, COUNT(*) AS q2_tickets
+        FROM tickets
+        WHERE opened_at >= TIMESTAMP '2026-04-01' AND opened_at < TIMESTAMP '2026-07-01'
+        GROUP BY customer_id
+    ),
+    owed AS (
+        SELECT customer_id, SUM(amount_usd) AS open_usd
+        FROM invoices
+        WHERE status = 'open'
+        GROUP BY customer_id
+    ),
+    review AS (
+        SELECT c.customer_id,
+               COALESCE(s.live_seats, 0) AS live_seats,
+               COALESCE(q.q2_tickets, 0) AS q2_tickets,
+               COALESCE(o.open_usd, 0) AS open_usd
+        FROM customers AS c
+        LEFT JOIN seats AS s ON s.customer_id = c.customer_id
+        LEFT JOIN q2 AS q ON q.customer_id = c.customer_id
+        LEFT JOIN owed AS o ON o.customer_id = c.customer_id
+        WHERE c.plan_tier = 'growth'
+    )
+    SELECT customer_id, live_seats, q2_tickets, open_usd,
+           CASE WHEN live_seats = 0 OR (q2_tickets >= 3 AND open_usd > 0) THEN 'at risk'
+                WHEN q2_tickets >= 3 OR open_usd > 0 THEN 'watch'
+                ELSE 'healthy' END AS health
+    FROM review
+tags:
+- project
+- cte
+- fan-out
+- case

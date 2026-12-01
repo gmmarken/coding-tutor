@@ -1,0 +1,150 @@
+id: py-032
+track: python
+topic: dsa/lookups
+difficulty: easy
+title: Put names on the tickets
+prompt: |
+  Write `name_tickets(tickets, customers)`. tickets is a list of [ticket_id, customer_id] and
+  customers is a list of [customer_id, name]. Return a list of [ticket_id, name], in the
+  tickets' order, with "unknown" for a customer that isn't listed. Don't search the customers
+  list again for every ticket.
+function: name_tickets
+starter: |
+  def name_tickets(tickets, customers):
+      ...
+solution: |
+  def name_tickets(tickets, customers):
+      names = {}
+      for customer_id, name in customers:
+          names[customer_id] = name
+      result = []
+      for ticket_id, customer_id in tickets:
+          result.append([ticket_id, names.get(customer_id, "unknown")])
+      return result
+tests:
+- args:
+  - - - 10
+      - 1
+    - - 11
+      - 2
+    - - 12
+      - 1
+  - - - 1
+      - Acme
+    - - 2
+      - Beta
+  expected:
+  - - 10
+    - Acme
+  - - 11
+    - Beta
+  - - 12
+    - Acme
+- args:
+  - - - 5
+      - 9
+  - - - 1
+      - Acme
+  expected:
+  - - 5
+    - unknown
+- args:
+  - []
+  - - - 1
+      - Acme
+  expected: []
+- args:
+  - - - 3
+      - 2
+    - - 1
+      - 4
+    - - 2
+      - 2
+  - - - 2
+      - Beta
+  expected:
+  - - 3
+    - Beta
+  - - 1
+    - unknown
+  - - 2
+    - Beta
+hints:
+- What would let you find a customer's name without walking the list?
+- Build a dict from customer_id to name in one pass, then look each ticket up in a second pass. get takes
+  a default for the ones that aren't there.
+- |
+  def name_tickets(tickets, customers):
+      names = {}
+      for customer_id, name in customers:
+          names[___] = ___
+      result = []
+      for ticket_id, customer_id in tickets:
+          result.append([___, names.get(___, ___)])
+      return result
+variants:
+- id: py-032-v1
+  prompt: |
+    Write `bill_lines(lines, prices)`. lines is a list of [product, seats] and prices is a list of
+    [product, price_per_seat]. Return a list of [product, total] in the lines' order, leaving out
+    any product with no price. A price of 0 is a real price. Don't search the prices list again
+    for every line.
+  function: bill_lines
+  starter: |
+    def bill_lines(lines, prices):
+        ...
+  solution: |
+    def bill_lines(lines, prices):
+        price_of = {}
+        for product, price in prices:
+            price_of[product] = price
+        result = []
+        for product, seats in lines:
+            if product in price_of:
+                result.append([product, seats * price_of[product]])
+        return result
+  tests:
+  - args:
+    - - - Atlas
+        - 10
+      - - Beacon
+        - 5
+      - - Atlas
+        - 2
+    - - - Atlas
+        - 40
+      - - Beacon
+        - 75
+    expected:
+    - - Atlas
+      - 400
+    - - Beacon
+      - 375
+    - - Atlas
+      - 80
+  - args:
+    - - - Compass
+        - 3
+      - - Atlas
+        - 1
+    - - - Atlas
+        - 40
+    expected:
+    - - Atlas
+      - 40
+  - args:
+    - - - Beacon
+        - 9
+    - - - Beacon
+        - 0
+    expected:
+    - - Beacon
+      - 0
+  - args:
+    - []
+    - []
+    expected: []
+tags:
+- dict
+- lookup
+- complexity

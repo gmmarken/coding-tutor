@@ -1,0 +1,53 @@
+id: sql-048
+track: sql
+topic: ctes/aggregate-twice
+difficulty: easy
+title: Average tickets per customer
+prompt: |
+  For each plan tier, find the average number of tickets per customer, over the customers
+  who have opened at least one ticket. Round to 1 decimal place.
+
+  Return plan_tier and avg_tickets. Row order doesn't matter.
+tables:
+- customers
+- tickets
+reference: |
+  WITH ticket_counts AS (
+      SELECT customer_id, COUNT(*) AS ticket_count
+      FROM tickets
+      GROUP BY customer_id
+  )
+  SELECT c.plan_tier, ROUND(AVG(tc.ticket_count), 1) AS avg_tickets
+  FROM ticket_counts AS tc
+  JOIN customers AS c ON c.customer_id = tc.customer_id
+  GROUP BY c.plan_tier
+order_matters: false
+hints:
+- There are two steps here. What is one row after the first one?
+- Count tickets per customer in a CTE, then join the tier and average those counts. You can't average
+  a count in the same step that makes it.
+- WITH ticket_counts AS (SELECT ___, COUNT(*) AS n FROM tickets GROUP BY ___) SELECT c.___, ROUND(AVG(___),
+  1) FROM ticket_counts AS tc JOIN customers AS c ON ___ GROUP BY ___
+variants:
+- id: sql-048-v1
+  prompt: |
+    For each plan tier, find the average number of deployments per customer, over the
+    customers who have at least one deployment. Round to 1 decimal place.
+
+    Return plan_tier and avg_deployments. Row order doesn't matter.
+  reference: |
+    WITH deployment_counts AS (
+        SELECT customer_id, COUNT(*) AS n
+        FROM deployments
+        GROUP BY customer_id
+    )
+    SELECT c.plan_tier, ROUND(AVG(dc.n), 1) AS avg_deployments
+    FROM deployment_counts AS dc
+    JOIN customers AS c ON c.customer_id = dc.customer_id
+    GROUP BY c.plan_tier
+  tables:
+  - customers
+  - deployments
+tags:
+- cte
+- aggregate-twice

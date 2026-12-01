@@ -23,7 +23,7 @@ def test_every_skill_has_a_lesson():
         assert lesson.title and lesson.answers and 2 <= lesson.minutes <= 6, lesson.skill_id
 
 
-@pytest.mark.parametrize("skill_id", sorted(FIRST_SIX | {k for k in LESSONS if k.startswith("f-py-")}))
+@pytest.mark.parametrize("skill_id", sorted(FIRST_SIX | {k for k in LESSONS if k.startswith(("f-py-", "e-py-"))}))
 def test_every_python_block_runs(skill_id):
     for block in LESSONS[skill_id].code_blocks("python"):
         exec(compile(block, f"<{skill_id}>", "exec"), {})
@@ -57,7 +57,7 @@ def test_worked_python_examples_give_the_answers_they_claim():
     assert list(out.columns) == ["region", "customers"]
 
 
-@pytest.mark.parametrize("skill_id", sorted(k for k in LESSONS if k.startswith(("sql-", "f-sql-"))))
+@pytest.mark.parametrize("skill_id", sorted(k for k in LESSONS if k.startswith(("sql-", "f-sql-", "e-sql-"))))
 def test_every_sql_block_runs_on_the_practice_data(con, skill_id):
     assert LESSONS[skill_id].code_blocks("sql"), f"{skill_id}: a SQL lesson needs a worked SQL example"
     for block in LESSONS[skill_id].code_blocks("sql"):
