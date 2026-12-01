@@ -1,0 +1,66 @@
+id: sql-058
+track: sql
+topic: dates/point-in-time
+difficulty: hard
+title: The backlog at each month end
+prompt: |
+  How many tickets were open at the end of each month from January to June 2026? A ticket was
+  open at a month end if it was opened by the end of that day (all day) and hadn't been closed by
+  then. Tickets opened before 2026 count too.
+
+  Return month_end (the month's last date), open_tickets, and open_urgent (those with priority P1
+  or P2; priority is hand-typed, so clean it), ordered by month_end.
+tables:
+- tickets
+reference: |
+  WITH ends AS (
+      SELECT LAST_DAY(CAST(m AS DATE)) AS month_end
+      FROM generate_series(DATE '2026-01-01', DATE '2026-06-01', INTERVAL 1 MONTH) AS g(m)
+  )
+  SELECT e.month_end,
+         COUNT(t.ticket_id) AS open_tickets,
+         COUNT(CASE WHEN UPPER(TRIM(t.priority)) IN ('P1', 'P2') THEN t.ticket_id END) AS open_urgent
+  FROM ends AS e
+  LEFT JOIN tickets AS t
+      ON t.opened_at < e.month_end + INTERVAL 1 DAY
+     AND (t.closed_at IS NULL OR t.closed_at >= e.month_end + INTERVAL 1 DAY)
+  GROUP BY e.month_end
+  ORDER BY e.month_end
+order_matters: true
+hints:
+- The question is about six moments in time, and one row can count at several of them. Where do those
+  six moments come from?
+- Build a list of the six month-ends (generate_series, or six rows with VALUES). Join to it with a condition
+  that says 'it had started by then and hadn't ended by then', and count per month-end.
+- WITH ends AS (SELECT LAST_DAY(CAST(m AS DATE)) AS month_end FROM generate_series(DATE '2026-01-01',
+  DATE '2026-06-01', INTERVAL 1 MONTH) AS g(m)) SELECT e.month_end, COUNT(___), ___ FROM ends AS e LEFT
+  JOIN ___ ON ___ started by then ___ AND (___ IS NULL OR ___) GROUP BY e.month_end ORDER BY e.month_end
+variants:
+- id: sql-058-v1
+  prompt: |
+    How many deployments were live at the end of each month from January to June 2026? A deployment
+    was live at a month end if it had gone live on or before that date and hadn't churned on or
+    before it. Deployments that went live before 2026 count too.
+
+    Return month_end (the month's last date), live_deployments, and live_seats (an unknown seat
+    count adds 0), ordered by month_end.
+  reference: |
+    WITH ends AS (
+        SELECT LAST_DAY(CAST(m AS DATE)) AS month_end
+        FROM generate_series(DATE '2026-01-01', DATE '2026-06-01', INTERVAL 1 MONTH) AS g(m)
+    )
+    SELECT e.month_end,
+           COUNT(d.deployment_id) AS live_deployments,
+           COALESCE(SUM(d.seats), 0) AS live_seats
+    FROM ends AS e
+    LEFT JOIN deployments AS d
+        ON d.went_live_at <= e.month_end
+       AND (d.churned_at IS NULL OR d.churned_at > e.month_end)
+    GROUP BY e.month_end
+    ORDER BY e.month_end
+  tables:
+  - deployments
+tags:
+- point-in-time
+- range-join
+- generate-series

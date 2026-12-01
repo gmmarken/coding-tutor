@@ -1,7 +1,7 @@
 """The repeat-drill queue: drill a problem until you solve it cleanly.
 
 A *clean* solve is right on the first submit, with no hints or coach help, no reveal,
-and under the 5-minute target (untimed learning steps on the path have no target). A problem enters the
+and under the time target (5 minutes, 10 for hard problems; untimed path steps have no target). A problem enters the
 queue when your latest attempt at it (the original or any variant) wasn't clean, including
 one you started and never solved. It leaves the queue as soon as a later attempt is clean.
 
@@ -21,7 +21,6 @@ from datetime import date, timedelta
 from tutor.attempts import Attempt
 from tutor.problems import Problem
 
-TARGET_SECONDS = 300
 RETRY_AFTER = timedelta(days=1)
 
 
@@ -41,7 +40,11 @@ class DrillItem:
 
 def over_target(a: Attempt) -> bool:
     """Solved, but too slowly. Untimed attempts (learning steps on the path) are never late."""
-    return a.solved and not a.untimed and (a.seconds_to_solve or 0) > TARGET_SECONDS
+    return a.solved and not a.untimed and (a.seconds_to_solve or 0) > a.target_seconds
+
+
+def over_text(a: Attempt) -> str:
+    return f"over {a.target_seconds // 60}:{a.target_seconds % 60:02d}"
 
 
 def is_clean(a: Attempt) -> bool:
@@ -63,7 +66,7 @@ def reasons(a: Attempt) -> tuple[str, ...]:
     if a.revealed:
         out.append("answer revealed")
     if over_target(a):
-        out.append("over 5:00")
+        out.append(over_text(a))
     return tuple(out)
 
 

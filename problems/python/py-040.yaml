@@ -1,0 +1,320 @@
+id: py-040
+track: python
+topic: capstone/broken-feed
+difficulty: hard
+title: 'Broken feed 3: find the bad days'
+prompt: |
+  Now find the days the feed was probably down. Write `bad_days(rows, n)`. Each row is a dict with
+  "product", "day" ("YYYY-MM-DD") and "exports". Rows come in any order, and each product has one
+  row per day with no days missing.
+
+  A day is bad if its exports are below half the average of that product's previous n days that
+  weren't themselves bad. A day with fewer than n such days before it can't be judged, so it isn't
+  bad. (Leaving bad days out of the average stops a long outage from looking normal.)
+
+  Return a list of dicts with "product", "day", "exports" and "usual" (that average, rounded to 1
+  decimal), sorted by product, then day.
+function: bad_days
+starter: |
+  def bad_days(rows, n):
+      ...
+solution: |
+  def bad_days(rows, n):
+      good, out = {}, []
+      for r in sorted(rows, key=lambda r: (r["product"], r["day"])):
+          history = good.setdefault(r["product"], [])
+          if len(history) >= n:
+              usual = sum(history[-n:]) / n
+              if r["exports"] < usual / 2:
+                  out.append({"product": r["product"], "day": r["day"], "exports": r["exports"],
+                              "usual": round(usual, 1)})
+                  continue
+          history.append(r["exports"])
+      return out
+tests:
+- args:
+  - - product: Atlas
+      day: '2026-06-01'
+      exports: 10
+    - product: Atlas
+      day: '2026-06-02'
+      exports: 12
+    - product: Atlas
+      day: '2026-06-03'
+      exports: 11
+    - product: Atlas
+      day: '2026-06-04'
+      exports: 3
+    - product: Atlas
+      day: '2026-06-05'
+      exports: 10
+  - 3
+  expected:
+  - product: Atlas
+    day: '2026-06-04'
+    exports: 3
+    usual: 11.0
+- args:
+  - - product: Atlas
+      day: '2026-06-01'
+      exports: 10
+    - product: Atlas
+      day: '2026-06-02'
+      exports: 10
+    - product: Atlas
+      day: '2026-06-03'
+      exports: 10
+    - product: Atlas
+      day: '2026-06-04'
+      exports: 2
+    - product: Atlas
+      day: '2026-06-05'
+      exports: 1
+    - product: Atlas
+      day: '2026-06-06'
+      exports: 2
+    - product: Atlas
+      day: '2026-06-07'
+      exports: 9
+  - 3
+  expected:
+  - product: Atlas
+    day: '2026-06-04'
+    exports: 2
+    usual: 10.0
+  - product: Atlas
+    day: '2026-06-05'
+    exports: 1
+    usual: 10.0
+  - product: Atlas
+    day: '2026-06-06'
+    exports: 2
+    usual: 10.0
+- args:
+  - - product: Compass
+      day: '2026-06-01'
+      exports: 8
+    - product: Compass
+      day: '2026-06-02'
+      exports: 8
+    - product: Compass
+      day: '2026-06-03'
+      exports: 0
+    - product: Compass
+      day: '2026-06-04'
+      exports: 8
+    - product: Beacon
+      day: '2026-06-04'
+      exports: 1
+    - product: Beacon
+      day: '2026-06-01'
+      exports: 4
+    - product: Beacon
+      day: '2026-06-05'
+      exports: 4
+    - product: Beacon
+      day: '2026-06-03'
+      exports: 4
+    - product: Beacon
+      day: '2026-06-02'
+      exports: 4
+  - 2
+  expected:
+  - product: Beacon
+    day: '2026-06-04'
+    exports: 1
+    usual: 4.0
+  - product: Compass
+    day: '2026-06-03'
+    exports: 0
+    usual: 8.0
+- args:
+  - - product: Atlas
+      day: '2026-06-28'
+      exports: 10
+    - product: Atlas
+      day: '2026-06-29'
+      exports: 10
+    - product: Atlas
+      day: '2026-06-30'
+      exports: 5
+    - product: Atlas
+      day: '2026-07-01'
+      exports: 4
+  - 2
+  expected: []
+- args:
+  - - product: Atlas
+      day: '2026-06-01'
+      exports: 10
+    - product: Atlas
+      day: '2026-06-02'
+      exports: 0
+    - product: Atlas
+      day: '2026-06-03'
+      exports: 0
+  - 3
+  expected: []
+- args:
+  - []
+  - 7
+  expected: []
+hints:
+- What do you need to remember about each product as you move forward one day at a time? And what happens
+  to that memory on a bad day?
+- Sort by product and day and keep a list of good counts per product. Judge a day only when the list has
+  at least n, against the average of the last n. Add the day to the list only if it wasn't bad.
+- |
+  def bad_days(rows, n):
+      good, out = {}, []
+      for r in sorted(rows, key=___):
+          history = good.setdefault(___, [])
+          if len(history) >= n:
+              usual = ___
+              ...
+          history.append(___)
+      return out
+variants:
+- id: py-040-v1
+  prompt: |
+    Now find the days the feed probably sent everything more than once. Write `spike_days(rows, n)`.
+    Each row is a dict with "product", "day" ("YYYY-MM-DD") and "exports". Rows come in any order, and
+    each product has one row per day with no days missing.
+
+    A day is a spike if its exports are more than double the average of that product's previous n days
+    that weren't themselves spikes. A day with fewer than n such days before it can't be judged, so
+    it isn't one. (Leaving spikes out of the average stops a long incident from looking normal.)
+
+    Return a list of dicts with "product", "day", "exports" and "usual" (that average, rounded to 1
+    decimal), sorted by product, then day.
+  function: spike_days
+  starter: |
+    def spike_days(rows, n):
+        ...
+  solution: |
+    def spike_days(rows, n):
+        normal, out = {}, []
+        for r in sorted(rows, key=lambda r: (r["product"], r["day"])):
+            history = normal.setdefault(r["product"], [])
+            if len(history) >= n:
+                usual = sum(history[-n:]) / n
+                if r["exports"] > 2 * usual:
+                    out.append({"product": r["product"], "day": r["day"], "exports": r["exports"],
+                                "usual": round(usual, 1)})
+                    continue
+            history.append(r["exports"])
+        return out
+  tests:
+  - args:
+    - - product: Atlas
+        day: '2026-06-01'
+        exports: 5
+      - product: Atlas
+        day: '2026-06-02'
+        exports: 6
+      - product: Atlas
+        day: '2026-06-03'
+        exports: 4
+      - product: Atlas
+        day: '2026-06-04'
+        exports: 11
+      - product: Atlas
+        day: '2026-06-05'
+        exports: 5
+    - 3
+    expected:
+    - product: Atlas
+      day: '2026-06-04'
+      exports: 11
+      usual: 5.0
+  - args:
+    - - product: Atlas
+        day: '2026-06-01'
+        exports: 5
+      - product: Atlas
+        day: '2026-06-02'
+        exports: 5
+      - product: Atlas
+        day: '2026-06-03'
+        exports: 5
+      - product: Atlas
+        day: '2026-06-04'
+        exports: 20
+      - product: Atlas
+        day: '2026-06-05'
+        exports: 25
+      - product: Atlas
+        day: '2026-06-06'
+        exports: 21
+      - product: Atlas
+        day: '2026-06-07'
+        exports: 6
+    - 3
+    expected:
+    - product: Atlas
+      day: '2026-06-04'
+      exports: 20
+      usual: 5.0
+    - product: Atlas
+      day: '2026-06-05'
+      exports: 25
+      usual: 5.0
+    - product: Atlas
+      day: '2026-06-06'
+      exports: 21
+      usual: 5.0
+  - args:
+    - - product: Compass
+        day: '2026-06-01'
+        exports: 3
+      - product: Compass
+        day: '2026-06-02'
+        exports: 3
+      - product: Compass
+        day: '2026-06-03'
+        exports: 9
+      - product: Compass
+        day: '2026-06-04'
+        exports: 3
+      - product: Beacon
+        day: '2026-06-03'
+        exports: 8
+      - product: Beacon
+        day: '2026-06-01'
+        exports: 1
+      - product: Beacon
+        day: '2026-06-02'
+        exports: 2
+    - 2
+    expected:
+    - product: Beacon
+      day: '2026-06-03'
+      exports: 8
+      usual: 1.5
+    - product: Compass
+      day: '2026-06-03'
+      exports: 9
+      usual: 3.0
+  - args:
+    - - product: Atlas
+        day: '2026-06-01'
+        exports: 5
+      - product: Atlas
+        day: '2026-06-02'
+        exports: 5
+      - product: Atlas
+        day: '2026-06-03'
+        exports: 10
+      - product: Atlas
+        day: '2026-06-04'
+        exports: 12
+    - 2
+    expected: []
+  - args:
+    - []
+    - 7
+    expected: []
+tags:
+- capstone
+- rolling
+- state

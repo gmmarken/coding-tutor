@@ -336,7 +336,7 @@ def solve_current(app, explanation=APPROACH):
 
 def test_mixed_session_is_the_test_stage(fresh):
     assert "today" not in fresh.radio(key="practice").options
-    assert any("opens in the Test stage" in c.value for c in fresh.sidebar.caption)
+    assert any("open in the Test stage" in c.value for c in fresh.sidebar.caption)
     goto(fresh, "today")
     box = fresh.selectbox(key="today_item")
     assert len(box.options) == 5
@@ -350,7 +350,7 @@ def test_today_solve_then_next_and_level_up(app):
     first = app.selectbox(key="today_item").value
     p = solve_current(app)
     assert any("Solved in" in m.value for m in app.success)
-    assert any("Level up!" in m.value and "Learning" in m.value for m in app.sidebar.success)
+    assert any("Skill level up!" in m.value and "Learning" in m.value for m in app.sidebar.success)
     assert any("1 of 5 done" in c.value for c in app.sidebar.caption)
     assert "✅" in app.selectbox(key="today_item").format_func(first)
 
@@ -429,8 +429,9 @@ def test_finishing_a_session_shows_the_summary(app):
     assert app.subheader[0].value.startswith("5 of 5 clean")
     table = app.dataframe[0].value
     assert len(table) == 5 and set(table["Result"]) == {"✅ Clean"}
-    assert any("Level-ups:" in m.value for m in app.success)
-    assert any(m.value.startswith("**Next new skill:**") for m in app.markdown)
+    assert any("Skill level-ups:" in m.value for m in app.success)
+    ramp = [m.value for m in (*app.info, *app.success) if m.value.startswith(("**SQL:**", "**Python:**"))]
+    assert len(ramp) == 2 and all("Level 1 of 5" in x for x in ramp)
     app.button(key="new_session_main").click().run()
     assert not app.exception and app.title[0].value != "Session done"
     assert any("0 of 5 done" in c.value for c in app.sidebar.caption)

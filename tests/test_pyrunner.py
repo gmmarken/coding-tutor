@@ -30,9 +30,9 @@ def test_every_solution_passes_and_every_bug_starter_fails(problem, variant_id, 
 
 def test_python_problems_in_the_planned_mix():
     topics = [p.topic.split("/")[0] for p in PY]
-    assert len(PY) == 34
+    assert len(PY) == 41
     assert (topics.count("fundamentals"), topics.count("pandas"), topics.count("dsa"),
-            topics.count("debugging"), topics.count("project")) == (15, 10, 4, 3, 2)
+            topics.count("debugging"), topics.count("project"), topics.count("capstone")) == (16, 11, 6, 4, 2, 2)
     assert {p.difficulty for p in PY} == {"easy", "medium", "hard"}
 
 

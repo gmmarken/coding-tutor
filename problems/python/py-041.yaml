@@ -1,0 +1,210 @@
+id: py-041
+track: python
+topic: capstone/broken-feed
+difficulty: hard
+title: 'Broken feed 4: the incident report'
+prompt: |
+  Turn bad days into incidents a manager can read. Write `incidents(days)`. Each entry is a dict
+  with "product", "day" ("YYYY-MM-DD") and "exports", in any order. Bad days in a row for one
+  product are one incident (watch the end of the month).
+
+  Return a list of lines, by first day, then product:
+
+  - "Atlas: 2026-06-04 to 2026-06-06 (3 days, lowest 1)"
+  - "Beacon: 2026-06-09 (1 day, lowest 0)" when it's a single day
+function: incidents
+starter: |
+  from datetime import date
+
+  def incidents(days):
+      ...
+solution: |
+  from datetime import date
+
+  def incidents(days):
+      groups = []
+      for r in sorted(days, key=lambda r: (r["product"], r["day"])):
+          d = date.fromisoformat(r["day"])
+          last = groups[-1] if groups else None
+          if last and last["product"] == r["product"] and (d - last["end"]).days == 1:
+              last["end"], last["low"] = d, min(last["low"], r["exports"])
+          else:
+              groups.append({"product": r["product"], "start": d, "end": d, "low": r["exports"]})
+      lines = []
+      for g in sorted(groups, key=lambda g: (g["start"], g["product"])):
+          n = (g["end"] - g["start"]).days + 1
+          span = f"{g['start']} to {g['end']}" if n > 1 else f"{g['start']}"
+          lines.append(f"{g['product']}: {span} ({n} day{'s' if n > 1 else ''}, lowest {g['low']})")
+      return lines
+tests:
+- args:
+  - - product: Atlas
+      day: '2026-06-04'
+      exports: 2
+    - product: Atlas
+      day: '2026-06-05'
+      exports: 1
+    - product: Atlas
+      day: '2026-06-06'
+      exports: 2
+  expected:
+  - 'Atlas: 2026-06-04 to 2026-06-06 (3 days, lowest 1)'
+- args:
+  - - product: Beacon
+      day: '2026-06-09'
+      exports: 0
+    - product: Atlas
+      day: '2026-06-12'
+      exports: 3
+    - product: Atlas
+      day: '2026-06-10'
+      exports: 4
+  expected:
+  - 'Beacon: 2026-06-09 (1 day, lowest 0)'
+  - 'Atlas: 2026-06-10 (1 day, lowest 4)'
+  - 'Atlas: 2026-06-12 (1 day, lowest 3)'
+- args:
+  - - product: Atlas
+      day: '2026-06-30'
+      exports: 2
+    - product: Atlas
+      day: '2026-07-01'
+      exports: 5
+  expected:
+  - 'Atlas: 2026-06-30 to 2026-07-01 (2 days, lowest 2)'
+- args:
+  - - product: Compass
+      day: '2026-06-03'
+      exports: 1
+    - product: Atlas
+      day: '2026-06-03'
+      exports: 1
+    - product: Atlas
+      day: '2026-06-04'
+      exports: 0
+    - product: Beacon
+      day: '2026-06-04'
+      exports: 2
+  expected:
+  - 'Atlas: 2026-06-03 to 2026-06-04 (2 days, lowest 0)'
+  - 'Compass: 2026-06-03 (1 day, lowest 1)'
+  - 'Beacon: 2026-06-04 (1 day, lowest 2)'
+- args:
+  - - product: Beacon
+      day: '2026-06-06'
+      exports: 2
+    - product: Atlas
+      day: '2026-06-05'
+      exports: 1
+  expected:
+  - 'Atlas: 2026-06-05 (1 day, lowest 1)'
+  - 'Beacon: 2026-06-06 (1 day, lowest 2)'
+- args:
+  - []
+  expected: []
+hints:
+- Sorted by product and day, when does an entry join the incident before it, and when does it start a
+  new one?
+- Walk the sorted entries. If it's the same product and exactly one day after the last one's end (compare
+  real dates), extend that incident. Otherwise start another. Sort the incidents by start and product,
+  then format.
+- |
+  def incidents(days):
+      groups = []
+      for r in sorted(days, key=___):
+          d = date.fromisoformat(r["day"])
+          if groups and ___:
+              ...          # extend the last incident
+          else:
+              groups.append(___)
+      ...
+variants:
+- id: py-041-v1
+  prompt: |
+    Turn spike days into incidents a manager can read. Write `spikes(days)`. Each entry is a dict with
+    "product", "day" ("YYYY-MM-DD") and "exports", in any order. Spikes for one product belong to the
+    same incident if at most one normal day separates them (watch the end of the month).
+
+    Return a list of lines, by product, then first day:
+
+    - "Atlas: 2026-06-04 to 2026-06-07 (3 spikes, 65 exports)" counting the spike days and adding up
+      their exports
+    - "Beacon: 2026-06-09 (1 spike, 12 exports)" when it's a single day
+  function: spikes
+  starter: |
+    from datetime import date
+
+    def spikes(days):
+        ...
+  solution: |
+    from datetime import date
+
+    def spikes(days):
+        groups = []
+        for r in sorted(days, key=lambda r: (r["product"], r["day"])):
+            d = date.fromisoformat(r["day"])
+            last = groups[-1] if groups else None
+            if last and last["product"] == r["product"] and (d - last["end"]).days <= 2:
+                last["end"] = d
+                last["n"] += 1
+                last["total"] += r["exports"]
+            else:
+                groups.append({"product": r["product"], "start": d, "end": d, "n": 1, "total": r["exports"]})
+        lines = []
+        for g in groups:
+            span = f"{g['start']} to {g['end']}" if g["n"] > 1 else f"{g['start']}"
+            lines.append(f"{g['product']}: {span} ({g['n']} spike{'s' if g['n'] > 1 else ''}, {g['total']} exports)")
+        return lines
+  tests:
+  - args:
+    - - product: Atlas
+        day: '2026-06-04'
+        exports: 20
+      - product: Atlas
+        day: '2026-06-05'
+        exports: 25
+      - product: Atlas
+        day: '2026-06-07'
+        exports: 20
+    expected:
+    - 'Atlas: 2026-06-04 to 2026-06-07 (3 spikes, 65 exports)'
+  - args:
+    - - product: Beacon
+        day: '2026-06-09'
+        exports: 12
+      - product: Atlas
+        day: '2026-06-13'
+        exports: 30
+      - product: Atlas
+        day: '2026-06-10'
+        exports: 40
+    expected:
+    - 'Atlas: 2026-06-10 (1 spike, 40 exports)'
+    - 'Atlas: 2026-06-13 (1 spike, 30 exports)'
+    - 'Beacon: 2026-06-09 (1 spike, 12 exports)'
+  - args:
+    - - product: Atlas
+        day: '2026-06-29'
+        exports: 8
+      - product: Atlas
+        day: '2026-07-01'
+        exports: 9
+    expected:
+    - 'Atlas: 2026-06-29 to 2026-07-01 (2 spikes, 17 exports)'
+  - args:
+    - - product: Atlas
+        day: '2026-06-05'
+        exports: 8
+      - product: Beacon
+        day: '2026-06-06'
+        exports: 9
+    expected:
+    - 'Atlas: 2026-06-05 (1 spike, 8 exports)'
+    - 'Beacon: 2026-06-06 (1 spike, 9 exports)'
+  - args:
+    - []
+    expected: []
+tags:
+- capstone
+- grouping
+- dates

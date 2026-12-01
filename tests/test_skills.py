@@ -7,7 +7,7 @@ import yaml
 
 from tutor.attempts import Attempt
 from tutor.problems import load_problems
-from tutor.skills import (SkillError, build_today, load_skills, skill_state, skill_states)
+from tutor.skills import SkillError, load_skills, skill_state, skill_states
 
 P = load_problems()
 BY_ID = {p.id: p for p in P}
@@ -96,64 +96,6 @@ def test_single_version_rung_passes_with_what_exists():
     assert s.passed == 0
     s = state("c-explaining", [att("concept-010"), att("concept-010", "concept-010-v1")])
     assert s.passed == 1 and s.label == "Easy ✓" and s.target == "medium" and not s.maxed
-
-
-# --- the Today session ---------------------------------------------------------------------
-
-def test_first_day_two_new_skills_in_teaching_order_and_easy_only():
-    items = build_today(S, P, [], DAY)
-    assert len(items) == 5
-    assert {i.skill_id for i in items} == {"py-fundamentals", "sql-joins-basics"}
-    assert all(BY_ID[i.problem_id].difficulty == "easy" for i in items)
-    assert [i.kind for i in items[:2]] == ["new", "new"]
-    assert all(i.variant_id is None for i in items)  # originals before variants
-    assert len({i.version_id for i in items}) == 5
-
-
-def test_same_day_same_session():
-    assert build_today(S, P, [], DAY) == build_today(S, P, [], DAY)  # stable on reload
-
-
-def test_never_more_than_two_skills_in_learning():
-    tried = [att("py-001", clean=False, hints=1), att("sql-001", clean=False, hints=1)]
-    items = build_today(S, P, tried, DAY)
-    assert not [i for i in items if i.kind == "new"]  # two already learning: no new skill
-    assert {i.skill_id for i in items} <= {"py-fundamentals", "sql-joins-basics"}
-
-
-def test_new_skill_waits_for_prerequisites():
-    # Python fundamentals passed its rung; joins still learning -> next new skill is c-apis
-    # (no requirement), never py-pandas before py-fundamentals is at level 2 ... which it is.
-    done = [att("py-001", day=0), att("py-002", day=0), att("sql-001", clean=False, hints=1)]
-    items = build_today(S, P, done, DAY)
-    new = [i.skill_id for i in items if i.kind == "new"]
-    assert new == ["c-apis"]  # teaching order: c-apis comes before py-pandas
-    blocked = build_today(S, P, [att("sql-001", clean=False, hints=1), att("py-001", clean=False, hints=1)], DAY)
-    assert "py-pandas" not in {i.skill_id for i in blocked}
-
-
-def test_edge_items_follow_the_target_rung():
-    done = [att("sql-002"), att("sql-005"), att("py-001"), att("py-002")]
-    items = build_today(S, P, done, DAY, size=8)
-    agg = [i for i in items if i.skill_id == "sql-aggregates"]
-    assert agg and all(BY_ID[i.problem_id].difficulty == "medium" for i in agg)
-
-
-def test_due_reviews_come_first():
-    missed = [att("sql-001", day=0, clean=False, hints=2)]
-    items = build_today(S, P, missed, DAY)
-    assert items[0].kind == "review" and items[0].problem_id == "sql-001"
-    assert "last time: 2 submits, 2 hints" in items[0].reason
-
-
-def test_path_only_skills_are_never_introduced_but_do_come_back_for_review():
-    basics = {pid for s in S if s.path_only for pid in s.problem_ids}
-    clean = [att(pid) for pid in sorted(basics)]
-    for tried in ([], clean):
-        assert not {i.problem_id for i in build_today(S, P, tried, DAY, size=12)} & basics
-    items = build_today(S, P, [att("sql-037", day=0, clean=False, hints=2)], DAY)
-    assert (items[0].kind, items[0].problem_id) == ("review", "sql-037")
-    assert len([i for i in items if i.kind == "new"]) == 2  # a basic doesn't use up a learning slot
 
 
 def test_skill_states_cover_all_skills():

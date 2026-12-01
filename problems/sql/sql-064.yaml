@@ -1,0 +1,67 @@
+id: sql-064
+track: sql
+topic: capstone/renewal-desk
+difficulty: medium
+title: 'Renewal desk 1: who is renewing'
+prompt: |
+  The renewal list: contracts renew on the anniversary of signup_date, and we want the customers
+  renewing between July 1 and September 30, 2026. Some companies were entered twice (the same name apart
+  from case and stray spaces). Keep the one with the lowest customer_id and ignore the other entry
+  altogether, including anything billed to it or used by it.
+
+  Return customer_id, company (company_name without stray spaces), renewal_date (in 2026) and
+  years (full contract years on that date). Row order doesn't matter.
+tables:
+- customers
+reference: |
+  WITH named AS (
+      SELECT customer_id, company_name, signup_date,
+             MIN(customer_id) OVER (PARTITION BY LOWER(TRIM(company_name))) AS real_id
+      FROM customers
+  ),
+  renewing AS (
+      SELECT customer_id, TRIM(company_name) AS company, signup_date,
+             make_date(2026, month(signup_date), day(signup_date)) AS renewal_date
+      FROM named
+      WHERE customer_id = real_id AND month(signup_date) IN (7, 8, 9)
+  )
+  SELECT customer_id, company, renewal_date, 2026 - year(signup_date) AS years
+  FROM renewing
+order_matters: false
+hints:
+- 'Two separate jobs: find the real entry for each company, and turn a signup date into a date this year.
+  Which one should look at every customer, not only those renewing?'
+- A window MIN(customer_id) over the cleaned name marks the real entry without losing rows. MAKE_DATE(2026,
+  month, day) builds the anniversary.
+- WITH named AS (SELECT ___, MIN(customer_id) OVER (PARTITION BY ___) AS real_id FROM customers) SELECT
+  customer_id, TRIM(company_name), make_date(2026, ___, ___), ___ FROM named WHERE customer_id = real_id
+  AND ___
+variants:
+- id: sql-064-v1
+  prompt: |
+    The renewal list: contracts renew on the anniversary of signup_date, and we want the customers
+    renewing between October 1 and December 31, 2026. Some companies were entered twice (the same name apart
+    from case and stray spaces). Keep the one with the lowest customer_id and ignore the other entry
+    altogether, including anything billed to it or used by it.
+
+    Return customer_id, company (company_name without stray spaces), renewal_date (in 2026) and
+    years (full contract years on that date). Row order doesn't matter.
+  reference: |
+    WITH named AS (
+        SELECT customer_id, company_name, signup_date,
+               MIN(customer_id) OVER (PARTITION BY LOWER(TRIM(company_name))) AS real_id
+        FROM customers
+    ),
+    renewing AS (
+        SELECT customer_id, TRIM(company_name) AS company, signup_date,
+               make_date(2026, month(signup_date), day(signup_date)) AS renewal_date
+        FROM named
+        WHERE customer_id = real_id AND month(signup_date) IN (10, 11, 12)
+    )
+    SELECT customer_id, company, renewal_date, 2026 - year(signup_date) AS years
+    FROM renewing
+tags:
+- capstone
+- cte
+- dedup
+- dates

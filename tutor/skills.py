@@ -1,4 +1,4 @@
-"""Skills, levels and the Today session: practice that grows with you.
+"""Skills and their levels.
 
 A skill (problems/skills.yaml) groups problems on one idea, e.g. "SQL window functions".
 Its *ladder* is the difficulties it has problems at (easy, medium, hard).
@@ -7,42 +7,30 @@ Levels, worked out from the attempt log, so nothing extra is stored:
   0 New        nothing solved yet in this skill
   1 Learning   solved at least one problem, with or without help
   2+           one more level for each rung of the ladder passed, bottom up. A rung is
-               passed with clean solves (first submit, no hints, no reveal, under 5:00)
+               passed with clean solves (first submit, no hints, no reveal, in time)
                on 2 different versions at that difficulty (or all of them, if fewer).
 
 What you're given next in a skill is its *target rung*: the lowest rung not yet passed.
 If your last two attempts at the target rung were misses (unsolved or revealed), the
 target steps back one rung, so you consolidate instead of piling up failures.
 
-The Today session (build_today) mixes all tracks:
-  1. review:  drill-queue items that are due (spaced repetition), at most 2
-  2. new:     a new skill, in teaching order, once its prerequisites are at level 2.
-              At most 2 skills are in the learning stage at once, so new material
-              never piles up. (Two new skills on the very first day, one after that.)
-  3. edge:    one item per skill you've started, at its target rung, least recently
-              practised skills first
-  4. keep:    when everything else is covered, a quick re-check of a skill you've maxed
-Reviews come first, then new-skill starters, then the rest shuffled with a seed from
-the date, so reloading doesn't reshuffle it.
+The levels are for your Progress page. What the Test stage gives you is decided by the ramp
+(tutor/ramp.py).
 """
 from __future__ import annotations
 
-import random
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 import yaml
 
 from tutor.attempts import Attempt
-from tutor.drill import build_queue, due_now, is_clean
+from tutor.drill import is_clean
 from tutor.paths import PROBLEMS_DIR
 from tutor.problems import DIFFICULTIES, Problem
 
 SKILLS_FILE = PROBLEMS_DIR / "skills.yaml"
-SESSION_SIZE = 5
-MAX_REVIEWS = 2
-MAX_LEARNING = 2
 RUNG_SOLVES = 2
 
 
@@ -97,19 +85,6 @@ class SkillState:
         if self.stepped_back:
             return f"back to {self.target} after two misses"
         return f"next: {self.target}"
-
-
-@dataclass(frozen=True)
-class TodayItem:
-    problem_id: str
-    variant_id: str | None
-    skill_id: str
-    kind: str   # review | new | edge | keep
-    reason: str
-
-    @property
-    def version_id(self) -> str:
-        return self.variant_id or self.problem_id
 
 
 # --- loading --------------------------------------------------------------------------------
@@ -190,98 +165,3 @@ def skill_states(skills: list[Skill], problems: list[Problem], attempts: list[At
     by_id = {p.id: p for p in problems}
     return [skill_state(s, by_id, attempts) for s in skills]
 
-
-# --- the Today session ----------------------------------------------------------------------
-
-def _pick_version(skill: Skill, difficulty: str, by_id, attempts, taken: set, rng: random.Random):
-    """A version at this difficulty: not yet solved cleanly first, originals before
-    variants (variants are kept for the drill queue), then least recently tried."""
-    last: dict[tuple, datetime] = {}
-    clean: set[tuple] = set()
-    for a in attempts:
-        key = (a.problem_id, a.variant_id)
-        last[key] = max(last.get(key, a.started_at), a.started_at)
-        if is_clean(a):
-            clean.add(key)
-    options = [(p.id, v) for pid in skill.problem_ids for p in [by_id[pid]]
-               if p.difficulty == difficulty for v in _versions(p) if (p.id, v) not in taken]
-    if not options:
-        return None
-    rng.shuffle(options)
-    options.sort(key=lambda k: (k in clean, k[1] is not None, last.get(k, datetime.min)))
-    return options[0]
-
-
-def build_today(skills: list[Skill], problems: list[Problem], attempts: list[Attempt], today: date,
-                size: int = SESSION_SIZE, salt: int = 0) -> list[TodayItem]:
-    by_id = {p.id: p for p in problems}
-    skill_of = {pid: s for s in skills for pid in s.problem_ids}
-    skills = [s for s in skills if not s.path_only]  # reviews can still bring a basic back
-    states = {st.skill.id: st for st in skill_states(skills, problems, attempts)}
-    rng = random.Random(today.toordinal() * 1000 + salt)
-    items: list[TodayItem] = []
-    taken: set[tuple] = set()
-
-    def add(problem_id, variant_id, kind, reason):
-        items.append(TodayItem(problem_id, variant_id, skill_of[problem_id].id, kind, reason))
-        taken.add((problem_id, variant_id))
-
-    # 1. review: due drill items
-    for d in due_now(build_queue(problems, attempts), today)[:MAX_REVIEWS]:
-        add(d.problem_id, d.variant_id, "review",
-            f"Review · {skill_of[d.problem_id].name} · last time: {', '.join(d.reasons)}")
-
-    # 2. new skills, in teaching order, paced
-    tried = {a.problem_id for a in attempts if a.submissions}
-
-    def in_progress(st: SkillState) -> bool:
-        return st.started or any(pid in tried for pid in st.skill.problem_ids)
-
-    learning = [st for st in states.values() if in_progress(st) and st.passed == 0]
-    any_started = any(in_progress(st) for st in states.values())
-    new_budget = min(2 if not any_started else 1, MAX_LEARNING - len(learning))
-    introduced: list[SkillState] = []
-    for s in skills:
-        if new_budget <= 0 or len(items) >= size:
-            break
-        st = states[s.id]
-        ready = all(states[r].level >= 2 for r in s.requires)
-        if in_progress(st) or not ready:
-            continue
-        pick = _pick_version(s, st.ladder[0], by_id, attempts, taken, rng)
-        if pick:
-            add(*pick, "new", f"New skill: {s.name} · start here, hints are welcome")
-            introduced.append(st)
-            new_budget -= 1
-
-    # 3. edge: one item per skill in progress at its target rung, stalest first; a second
-    #    item per skill only if the session still has room after every skill got one
-    active = [st for st in states.values() if in_progress(st) and not st.maxed]
-    active.sort(key=lambda st: (st.last_practised or datetime.min, st.skill.id))
-    active += introduced  # a new skill gets a second, easy item if there's room
-    for _round in range(2):
-        for st in active:
-            if len(items) >= size:
-                break
-            target = st.target or st.ladder[0]
-            pick = _pick_version(st.skill, target, by_id, attempts, taken, rng)
-            if not pick:
-                continue
-            stage = "learning, hints are welcome" if st.passed == 0 else f"{st.label} → working on {target}"
-            note = f" (stepping back to {target} after two misses)" if st.stepped_back else ""
-            add(*pick, "edge", f"{st.skill.name} · {stage}{note}")
-
-    # 4. keep: re-check maxed skills if there's still room
-    for st in [st for st in states.values() if st.maxed]:
-        if len(items) >= size:
-            break
-        pick = _pick_version(st.skill, st.ladder[-1], by_id, attempts, taken, rng)
-        if pick:
-            add(*pick, "keep", f"{st.skill.name} · maxed, keeping it fresh")
-
-    # Reviews first, then the 'start here' items for new skills, then the rest shuffled.
-    reviews = [i for i in items if i.kind == "review"]
-    new = [i for i in items if i.kind == "new"]
-    rest = [i for i in items if i.kind not in ("review", "new")]
-    rng.shuffle(rest)
-    return (reviews + new + rest)[:size]

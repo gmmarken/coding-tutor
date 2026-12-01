@@ -1,0 +1,105 @@
+id: sql-066
+track: sql
+topic: capstone/renewal-desk
+difficulty: hard
+title: 'Renewal desk 3: what they''re worth'
+prompt: |
+  The renewal list: contracts renew on the anniversary of signup_date, and we want the customers
+  renewing between July 1 and September 30, 2026. Some companies were entered twice (the same name apart
+  from case and stray spaces). Keep the one with the lowest customer_id and ignore the other entry
+  altogether, including anything billed to it or used by it.
+
+  For each customer on the list, work out:
+
+  - billed_12m: non-void invoices dated July 1, 2025 to June 30, 2026, credit notes included
+  - overdue: open invoices dated before June 1, 2026, however old
+
+  A few invoices were entered twice: the same customer, date, amount and status on two non-void
+  rows. Count each of those once. Return customer_id, billed_12m and overdue, one row for everyone
+  on the list, with 0 where there's nothing. Row order doesn't matter.
+tables:
+- customers
+- invoices
+reference: |
+  WITH named AS (
+      SELECT customer_id, company_name, signup_date,
+             MIN(customer_id) OVER (PARTITION BY LOWER(TRIM(company_name))) AS real_id
+      FROM customers
+  ),
+  renewing AS (
+      SELECT customer_id, TRIM(company_name) AS company, signup_date,
+             make_date(2026, month(signup_date), day(signup_date)) AS renewal_date
+      FROM named
+      WHERE customer_id = real_id AND month(signup_date) IN (7, 8, 9)
+  ),
+  clean AS (
+      SELECT DISTINCT customer_id, invoice_date, amount_usd, status
+      FROM invoices
+      WHERE status <> 'void'
+  ),
+  money AS (
+      SELECT customer_id,
+             SUM(CASE WHEN invoice_date >= DATE '2025-07-01' THEN amount_usd ELSE 0 END) AS billed_12m,
+             SUM(CASE WHEN status = 'open' AND invoice_date < DATE '2026-06-01' THEN amount_usd ELSE 0 END) AS overdue
+      FROM clean
+      GROUP BY customer_id
+  )
+  SELECT r.customer_id, COALESCE(m.billed_12m, 0) AS billed_12m, COALESCE(m.overdue, 0) AS overdue
+  FROM renewing AS r
+  LEFT JOIN money AS m ON m.customer_id = r.customer_id
+order_matters: false
+hints:
+- Two sums with different date rules from the same table. Where would a WHERE on the dates go wrong?
+- Drop the voids and the repeats first (SELECT DISTINCT on the columns that make an invoice the same).
+  Then take both sums in one pass with a CASE inside each SUM, and LEFT JOIN to the list.
+- WITH named AS (___), renewing AS (___), clean AS (SELECT DISTINCT ___ FROM invoices WHERE ___), money
+  AS (SELECT customer_id, SUM(CASE WHEN ___ THEN amount_usd ELSE 0 END) AS billed_12m, ___ FROM clean
+  GROUP BY ___) SELECT ___ FROM renewing LEFT JOIN money ON ___
+variants:
+- id: sql-066-v1
+  prompt: |
+    The renewal list: contracts renew on the anniversary of signup_date, and we want the customers
+    renewing between October 1 and December 31, 2026. Some companies were entered twice (the same name apart
+    from case and stray spaces). Keep the one with the lowest customer_id and ignore the other entry
+    altogether, including anything billed to it or used by it.
+
+    For each customer on the list, work out:
+
+    - billed_12m: non-void invoices dated July 1, 2025 to June 30, 2026, credit notes included
+    - overdue: open invoices dated before June 1, 2026, however old
+
+    A few invoices were entered twice: the same customer, date, amount and status on two non-void
+    rows. Count each of those once. Return customer_id, billed_12m and overdue, one row for everyone
+    on the list, with 0 where there's nothing. Row order doesn't matter.
+  reference: |
+    WITH named AS (
+        SELECT customer_id, company_name, signup_date,
+               MIN(customer_id) OVER (PARTITION BY LOWER(TRIM(company_name))) AS real_id
+        FROM customers
+    ),
+    renewing AS (
+        SELECT customer_id, TRIM(company_name) AS company, signup_date,
+               make_date(2026, month(signup_date), day(signup_date)) AS renewal_date
+        FROM named
+        WHERE customer_id = real_id AND month(signup_date) IN (10, 11, 12)
+    ),
+    clean AS (
+        SELECT DISTINCT customer_id, invoice_date, amount_usd, status
+        FROM invoices
+        WHERE status <> 'void'
+    ),
+    money AS (
+        SELECT customer_id,
+               SUM(CASE WHEN invoice_date >= DATE '2025-07-01' THEN amount_usd ELSE 0 END) AS billed_12m,
+               SUM(CASE WHEN status = 'open' AND invoice_date < DATE '2026-06-01' THEN amount_usd ELSE 0 END) AS overdue
+        FROM clean
+        GROUP BY customer_id
+    )
+    SELECT r.customer_id, COALESCE(m.billed_12m, 0) AS billed_12m, COALESCE(m.overdue, 0) AS overdue
+    FROM renewing AS r
+    LEFT JOIN money AS m ON m.customer_id = r.customer_id
+tags:
+- capstone
+- cte
+- dedup
+- conditional-sum

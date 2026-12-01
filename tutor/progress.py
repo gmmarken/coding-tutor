@@ -6,7 +6,7 @@
 An attempt counts once it has at least one graded submit. Started-and-abandoned
 attempts are left out of the accuracy and time numbers (they still drive the drill
 queue). "Clean" means right on the first submit, no hints or coach help, no
-reveal, under 5:00.
+reveal, under the time target (5:00, or 10:00 for hard problems).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from pathlib import Path
 
 from tutor import paths
 from tutor.attempts import Attempt, AttemptLog
-from tutor.drill import TARGET_SECONDS, build_queue, due_now, is_clean
+from tutor.drill import build_queue, due_now, is_clean
 from tutor.problems import Problem, load_problems
 
 
@@ -37,7 +37,7 @@ class Group:
     coach: int
     reveals: int
     median_seconds: float | None
-    timed: int = 0            # attempts the 5-minute target applies to
+    timed: int = 0            # attempts a time target applies to
 
     def pct(self, n: int) -> float | None:
         return round(100 * n / self.attempts, 1) if self.attempts else None
@@ -73,7 +73,7 @@ def _group(name: str, attempts: list[Attempt]) -> Group:
         solved=sum(a.solved for a in attempts),
         first_try=sum(bool(a.first_submit_correct) for a in attempts),
         clean=sum(is_clean(a) for a in attempts),
-        under_target=sum(a.solved and a.seconds_to_solve <= TARGET_SECONDS for a in timed),
+        under_target=sum(a.solved and a.seconds_to_solve <= a.target_seconds for a in timed),
         hints=sum(a.hints_used for a in attempts),
         coach=sum(a.coach_replies for a in attempts),
         reveals=sum(a.revealed for a in attempts),
@@ -165,17 +165,17 @@ def proof_log(p: Progress, today: date) -> str:
         f"- **Coverage:** {p.problems_tried} of {p.problems_total} problems tried, "
         f"{p.problems_clean} solved cleanly at least once",
         f"- **Attempts:** {o.attempts} · right on the first submit {_pct(o, o.first_try)} · "
-        f"clean {_pct(o, o.clean)} · solved under 5:00 {_under(o)}",
+        f"clean {_pct(o, o.clean)} · solved in time {_under(o)}",
         f"- **Median solve time:** {clock(o.median_seconds)} · hints used {o.hints} · coach replies {o.coach} · "
         f"answers revealed {o.reveals}",
         f"- **Drill queue:** {p.queue_size} problem(s), {p.queue_due} due now",
         "",
-        "Clean = right on the first submit, no hints or coach help, no reveal, under 5:00. "
+        "Clean = right on the first submit, no hints or coach help, no reveal, in time (5:00, 10:00 for hard). "
         "Graded by result-set comparison; no AI involved in grading.",
         "",
         "## By topic",
         "",
-        "| Topic | Attempts | First submit | Clean | Under 5:00 | Median time |",
+        "| Topic | Attempts | First submit | Clean | In time | Median time |",
         "|---|---|---|---|---|---|",
     ]
     for g in p.by_topic:

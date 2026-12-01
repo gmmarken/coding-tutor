@@ -265,3 +265,24 @@ execution:
       and count in SQL, add the trend, then shape the rows in Python and write the summary lines
       a manager would read.
     project: [sql-055, sql-056, py-033, py-034]
+
+# Capstones: open in the Test stage, in any order. No hints, no AI coach and no reveal.
+test:
+  - id: t-renewals
+    name: "Capstone: the renewal desk"
+    track: sql
+    brief: |
+      Contracts renew on the anniversary of the day they were signed. The renewals lead has a
+      month's worth of calls to fit into a week and asks who to ring first. Work out who is really
+      renewing, whether they still use the product and what they're worth, then hand over a ranked
+      call list. Each step shows the pieces you've already built.
+    capstone: [sql-064, sql-065, sql-066, sql-067]
+
+  - id: t-feed
+    name: "Capstone: the broken feed"
+    track: mixed
+    brief: |
+      A product team doesn't trust its export numbers. Audit the event feed in SQL, build clean
+      daily counts, then write the Python that spots the days it went wrong and reports them as
+      incidents a manager can read.
+    capstone: [sql-068, sql-069, py-040, py-041]

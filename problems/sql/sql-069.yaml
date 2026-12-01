@@ -1,0 +1,76 @@
+id: sql-069
+track: sql
+topic: capstone/broken-feed
+difficulty: hard
+title: 'Broken feed 2: clean daily numbers'
+prompt: |
+  Build the clean daily export count for June 2026, one row per product per day. Take usage
+  events with event_type 'export', count an event that appears more than once (same deployment_id,
+  user_id, event_type, event_ts and duration_sec) once, and leave out events before the
+  deployment's went_live_at date.
+
+  Return product, day and exports for every product and every day of June (30 rows per
+  product), with 0 on days with none. Row order doesn't matter.
+tables:
+- deployments
+- usage_events
+reference: |
+  WITH days AS (
+      SELECT CAST(x AS DATE) AS day
+      FROM generate_series(DATE '2026-06-01', DATE '2026-06-30', INTERVAL 1 DAY) AS g(x)
+  ),
+  products AS (
+      SELECT DISTINCT product FROM deployments
+  ),
+  clean AS (
+      SELECT DISTINCT d.product, e.deployment_id, e.user_id, e.event_type, e.event_ts, e.duration_sec
+      FROM usage_events AS e
+      JOIN deployments AS d ON d.deployment_id = e.deployment_id
+      WHERE e.event_type = 'export' AND e.event_ts >= d.went_live_at
+  )
+  SELECT p.product, x.day, COUNT(c.event_ts) AS exports
+  FROM products AS p
+  CROSS JOIN days AS x
+  LEFT JOIN clean AS c ON c.product = p.product AND CAST(c.event_ts AS DATE) = x.day
+  GROUP BY p.product, x.day
+order_matters: false
+hints:
+- A day with no exports has no rows to count. So where will its row come from?
+- 'Make the full grid first: every product CROSS JOIN every day (generate_series). LEFT JOIN the cleaned
+  exports to it, and count a column from the exports side.'
+- WITH days AS (SELECT CAST(x AS DATE) AS day FROM generate_series(___) AS g(x)), products AS (___), clean
+  AS (SELECT DISTINCT ___ FROM ___ WHERE ___) SELECT ___, COUNT(___) FROM products CROSS JOIN days LEFT
+  JOIN clean ON ___ GROUP BY ___
+variants:
+- id: sql-069-v1
+  prompt: |
+    Build the clean daily export count for May 2026, one row per product per day. Take usage
+    events with event_type 'export', count an event that appears more than once (same deployment_id,
+    user_id, event_type, event_ts and duration_sec) once, and leave out events before the
+    deployment's went_live_at date.
+
+    Return product, day and exports for every product and every day of May (31 rows per
+    product), with 0 on days with none. Row order doesn't matter.
+  reference: |
+    WITH days AS (
+        SELECT CAST(x AS DATE) AS day
+        FROM generate_series(DATE '2026-05-01', DATE '2026-05-31', INTERVAL 1 DAY) AS g(x)
+    ),
+    products AS (
+        SELECT DISTINCT product FROM deployments
+    ),
+    clean AS (
+        SELECT DISTINCT d.product, e.deployment_id, e.user_id, e.event_type, e.event_ts, e.duration_sec
+        FROM usage_events AS e
+        JOIN deployments AS d ON d.deployment_id = e.deployment_id
+        WHERE e.event_type = 'export' AND e.event_ts >= d.went_live_at
+    )
+    SELECT p.product, x.day, COUNT(c.event_ts) AS exports
+    FROM products AS p
+    CROSS JOIN days AS x
+    LEFT JOIN clean AS c ON c.product = p.product AND CAST(c.event_ts AS DATE) = x.day
+    GROUP BY p.product, x.day
+tags:
+- capstone
+- calendar
+- left-join

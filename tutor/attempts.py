@@ -6,6 +6,8 @@ inside it is a *submission*. The practice rules are enforced here, not just in t
 - Explain your approach before you can submit or take a hint.
 - Hints come in order (nudge, concept, skeleton), three at most.
 - Reveal only after at least one submit.
+- In a timed mock round: one submit per problem, no hints, no coach, no reveal, and nothing
+  after the clock runs out.
 - An AI coach reply before you've solved it counts as help. (Before you've explained your
   approach, the coach only talks about what the question means.)
 """
@@ -13,16 +15,17 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, fields
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
 import duckdb
 
 from tutor.paths import ATTEMPTS_DB
-from tutor.problems import HINT_LEVELS, Problem
+from tutor.problems import HINT_LEVELS, Problem, target_seconds
 
-SCHEMA_VERSION = 4  # 2: lessons_read; 3: path_skips, attempts.untimed; 4: attempts.coach_replies
+SCHEMA_VERSION = 5  # 2: lessons_read; 3: path_skips, attempts.untimed; 4: attempts.coach_replies;
+                    # 5: mocks, attempts.source / mock_id / target_seconds
 MIN_EXPLAIN_WORDS = 8
 
 _SCHEMA = """
@@ -64,6 +67,23 @@ CREATE TABLE IF NOT EXISTS path_skips (
 );
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS untimed BOOLEAN DEFAULT FALSE;
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS coach_replies INTEGER DEFAULT 0;
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS source VARCHAR;
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS mock_id BIGINT;
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS target_seconds INTEGER DEFAULT 300;
+CREATE SEQUENCE IF NOT EXISTS mock_ids START 1;
+CREATE TABLE IF NOT EXISTS mocks (
+    mock_id       BIGINT PRIMARY KEY DEFAULT nextval('mock_ids'),
+    kind          VARCHAR NOT NULL,
+    started_at    TIMESTAMP NOT NULL,
+    limit_seconds INTEGER NOT NULL,
+    ended_at      TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS mock_items (
+    mock_id    BIGINT NOT NULL,
+    pos        INTEGER NOT NULL,
+    problem_id VARCHAR NOT NULL,
+    variant_id VARCHAR
+);
 """
 
 
@@ -89,6 +109,9 @@ class Attempt:
     seconds_to_solve: float | None
     untimed: bool = False     # a learning step on the path: the 5-minute target doesn't apply
     coach_replies: int = 0    # AI coach replies before it was solved: help, like a hint
+    source: str | None = None  # mixed | mock | None (the path, or chosen by hand)
+    mock_id: int | None = None
+    target_seconds: int = 300  # fixed when it started: a clean solve is under this
 
     @property
     def helped(self) -> bool:
@@ -98,6 +121,24 @@ class Attempt:
     @property
     def solved(self) -> bool:
         return self.solved_at is not None
+
+
+@dataclass(frozen=True)
+class Mock:
+    """A timed mock round."""
+    mock_id: int
+    kind: str
+    started_at: datetime
+    limit_seconds: int
+    ended_at: datetime | None
+    items: tuple[tuple[str, str | None], ...]    # (problem, variant), in order
+
+    @property
+    def deadline(self) -> datetime:
+        return self.started_at + timedelta(seconds=self.limit_seconds)
+
+    def running(self, now: datetime) -> bool:
+        return self.ended_at is None and now < self.deadline
 
 
 # By name: an upgraded log can hold its columns in another order.
@@ -146,16 +187,24 @@ class AttemptLog:
                 "SELECT a.variant_id, s.code FROM submissions s JOIN attempts a USING (attempt_id) "
                 "WHERE a.problem_id = ? AND s.correct ORDER BY s.submission_id DESC LIMIT 1", [problem_id]).fetchone()
 
+    def last_submission(self, attempt_id: int) -> tuple[str, str]:
+        """(grader summary, code) of an attempt's latest submit."""
+        with self._con() as con:
+            return con.execute("SELECT summary, code FROM submissions WHERE attempt_id = ? "
+                               "ORDER BY submission_id DESC LIMIT 1", [attempt_id]).fetchone()
+
     # --- the practice loop -------------------------------------------------------------
     def start(self, problem: Problem, variant_id: str | None = None, is_retry: bool = False,
-              untimed: bool = False) -> int:
+              untimed: bool = False, source: str | None = None, mock_id: int | None = None,
+              target: int | None = None) -> int:
         if variant_id and variant_id not in {v.id for v in problem.variants}:
             raise ValueError(f"{problem.id} has no variant {variant_id}")
         with self._con() as con:
             return con.execute(
-                "INSERT INTO attempts (problem_id, variant_id, track, is_retry, started_at, untimed) "
-                "VALUES (?, ?, ?, ?, ?, ?) RETURNING attempt_id",
-                [problem.id, variant_id, problem.track, is_retry, self.now(), untimed]).fetchone()[0]
+                "INSERT INTO attempts (problem_id, variant_id, track, is_retry, started_at, untimed, source, mock_id, "
+                "target_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING attempt_id",
+                [problem.id, variant_id, problem.track, is_retry, self.now(), untimed, source, mock_id,
+                 target or target_seconds(problem.difficulty)]).fetchone()[0]
 
     def explain(self, attempt_id: int, text: str) -> None:
         words = len((text or "").split())
@@ -175,6 +224,7 @@ class AttemptLog:
     def hint(self, attempt_id: int) -> int:
         """Use the next hint. Returns its index (0 nudge, 1 concept, 2 skeleton)."""
         a = self.get(attempt_id)
+        self._not_in_a_mock(a)
         self._require_explained(a, "take a hint")
         if a.hints_used >= len(HINT_LEVELS):
             raise RuleError("All three hints are used. Submit an attempt, then you can reveal.")
@@ -188,6 +238,7 @@ class AttemptLog:
         a = self.get(attempt_id)
         if a.solved or a.revealed:
             return
+        self._not_in_a_mock(a)
         with self._con() as con:
             con.execute("UPDATE attempts SET coach_replies = coach_replies + 1 WHERE attempt_id = ?",
                         [attempt_id])
@@ -197,6 +248,11 @@ class AttemptLog:
         a = self.get(attempt_id)
         self._require_explained(a, "submit")
         now = self.now()
+        if a.mock_id is not None:
+            if not self.get_mock(a.mock_id).running(now):
+                raise RuleError("Time's up. The round is over, so this answer wasn't submitted.")
+            if a.submissions:
+                raise RuleError("You've already submitted this one. In a mock round each problem takes one submit.")
         with self._con() as con:
             con.execute(
                 "INSERT INTO submissions (attempt_id, submitted_at, code, correct, summary, elapsed_ms) "
@@ -211,6 +267,47 @@ class AttemptLog:
                 "solved_at = ?, seconds_to_solve = ? WHERE attempt_id = ?",
                 [first, solved_at, seconds, attempt_id])
         return self.get(attempt_id)
+
+    # --- timed mock rounds ------------------------------------------------------------------
+    def _not_in_a_mock(self, a: Attempt) -> None:
+        if a.mock_id is not None:
+            raise RuleError("No help in a mock round. The answers are in the report at the end.")
+
+    def start_mock(self, kind: str, items, limit_seconds: int) -> int:
+        """items: (problem_id, variant_id) pairs, in order. One round at a time."""
+        if self.running_mock():
+            raise RuleError("A mock round is already running. Finish or end it first.")
+        with self._con() as con:
+            mid = con.execute("INSERT INTO mocks (kind, started_at, limit_seconds) VALUES (?, ?, ?) RETURNING mock_id",
+                              [kind, self.now(), limit_seconds]).fetchone()[0]
+            for pos, (pid, vid) in enumerate(items):
+                con.execute("INSERT INTO mock_items VALUES (?, ?, ?, ?)", [mid, pos, pid, vid])
+            return mid
+
+    def mocks(self) -> list[Mock]:
+        """Every round, oldest first."""
+        with self._con() as con:
+            rows = con.execute("SELECT mock_id, kind, started_at, limit_seconds, ended_at FROM mocks "
+                               "ORDER BY mock_id").fetchall()
+            items: dict[int, list] = {}
+            for mid, pid, vid in con.execute("SELECT mock_id, problem_id, variant_id FROM mock_items "
+                                             "ORDER BY mock_id, pos").fetchall():
+                items.setdefault(mid, []).append((pid, vid))
+        return [Mock(*r, tuple(items.get(r[0], ()))) for r in rows]
+
+    def get_mock(self, mock_id: int) -> Mock:
+        return next(m for m in self.mocks() if m.mock_id == mock_id)
+
+    def running_mock(self) -> Mock | None:
+        now = self.now()
+        return next((m for m in self.mocks() if m.running(now)), None)
+
+    def end_mock(self, mock_id: int) -> None:
+        m = self.get_mock(mock_id)
+        if m.ended_at is None:
+            with self._con() as con:
+                con.execute("UPDATE mocks SET ended_at = ? WHERE mock_id = ?",
+                            [min(self.now(), m.deadline), mock_id])
 
     # --- lessons ------------------------------------------------------------------------
     def mark_lesson_read(self, skill_id: str) -> None:
@@ -239,6 +336,7 @@ class AttemptLog:
 
     def reveal(self, attempt_id: int) -> None:
         a = self.get(attempt_id)
+        self._not_in_a_mock(a)
         if a.submissions == 0:
             raise RuleError("Submit at least one attempt before revealing the answer.")
         with self._con() as con:

@@ -1,0 +1,76 @@
+id: sql-063
+track: sql
+topic: aggregates/pareto
+difficulty: hard
+title: The customers behind 80% of billings
+prompt: |
+  Put customers in order of their 2025 billings, largest first (non-void invoices dated in 2025,
+  credit notes included; customers on the same amount go lowest customer_id first). What is the
+  shortest list from the top that adds up to at least 80% of all 2025 billings?
+
+  Return customer_id, billed and running_pct (that customer plus everyone above them, as a
+  percentage of all 2025 billings, rounded to 1 decimal), largest first.
+tables:
+- invoices
+reference: |
+  WITH billed AS (
+      SELECT customer_id, SUM(amount_usd) AS billed
+      FROM invoices
+      WHERE status <> 'void' AND invoice_date >= DATE '2025-01-01' AND invoice_date < DATE '2026-01-01'
+      GROUP BY customer_id
+  ),
+  running AS (
+      SELECT customer_id, billed,
+             SUM(billed) OVER (ORDER BY billed DESC, customer_id ROWS UNBOUNDED PRECEDING) AS so_far,
+             SUM(billed) OVER () AS total
+      FROM billed
+  )
+  SELECT customer_id, billed, ROUND(100.0 * so_far / total, 1) AS running_pct
+  FROM running
+  WHERE so_far - billed < 0.8 * total
+  ORDER BY billed DESC, customer_id
+order_matters: true
+hints:
+- 'Say what should happen at the boundary: the list is at 79%, and the next customer takes it to 82%.
+  Are they on the list?'
+- Total each customer, then add a running total and a grand total with window functions. A customer belongs
+  if the total before them was still short of 80%, which keeps the one who crosses the line.
+- WITH billed AS (___), running AS (SELECT customer_id, billed, SUM(billed) OVER (ORDER BY ___ ROWS UNBOUNDED
+  PRECEDING) AS so_far, SUM(billed) OVER () AS total FROM billed) SELECT ___ FROM running WHERE ___ <
+  0.8 * total ORDER BY ___
+variants:
+- id: sql-063-v1
+  prompt: |
+    Within each product, put deployments in order of their June 2026 usage events, most first (raw
+    rows; deployments on the same count go lowest deployment_id first). What is the shortest list
+    from the top that adds up to at least 50% of the product's June events?
+
+    Return product, deployment_id, events and running_pct (that deployment plus everyone above it in
+    the product, as a percentage of the product's June events, rounded to 1 decimal), ordered by
+    product, then most events first, then deployment_id.
+  reference: |
+    WITH counts AS (
+        SELECT d.product, e.deployment_id, COUNT(*) AS events
+        FROM usage_events AS e
+        JOIN deployments AS d ON d.deployment_id = e.deployment_id
+        WHERE e.event_ts >= TIMESTAMP '2026-06-01' AND e.event_ts < TIMESTAMP '2026-07-01'
+        GROUP BY d.product, e.deployment_id
+    ),
+    running AS (
+        SELECT product, deployment_id, events,
+               SUM(events) OVER (PARTITION BY product ORDER BY events DESC, deployment_id
+                                 ROWS UNBOUNDED PRECEDING) AS so_far,
+               SUM(events) OVER (PARTITION BY product) AS total
+        FROM counts
+    )
+    SELECT product, deployment_id, events, ROUND(100.0 * so_far / total, 1) AS running_pct
+    FROM running
+    WHERE so_far - events < 0.5 * total
+    ORDER BY product, events DESC, deployment_id
+  tables:
+  - deployments
+  - usage_events
+tags:
+- running-total
+- pareto
+- boundary

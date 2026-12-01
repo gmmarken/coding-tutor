@@ -1,0 +1,73 @@
+id: sql-060
+track: sql
+topic: dates/cohorts
+difficulty: hard
+title: Billing cohorts by quarter
+prompt: |
+  A customer's cohort is the calendar quarter of their first billed invoice. Here a billed invoice
+  is one that isn't void and has a positive amount. For the four cohorts of 2025, how many
+  customers are in each, and how many of them were billed again in the next quarter, and in the
+  quarter after that?
+
+  Return cohort (the quarter's first date), cohort_size, next_quarter and second_quarter, ordered by
+  cohort.
+tables:
+- invoices
+reference: |
+  WITH billed AS (
+      SELECT DISTINCT customer_id, CAST(date_trunc('quarter', invoice_date) AS DATE) AS quarter
+      FROM invoices
+      WHERE status <> 'void' AND amount_usd > 0
+  ),
+  cohorts AS (
+      SELECT customer_id, MIN(quarter) AS cohort FROM billed GROUP BY customer_id
+  )
+  SELECT c.cohort, COUNT(*) AS cohort_size,
+         COUNT(n.customer_id) AS next_quarter, COUNT(s.customer_id) AS second_quarter
+  FROM cohorts AS c
+  LEFT JOIN billed AS n ON n.customer_id = c.customer_id AND n.quarter = c.cohort + INTERVAL 3 MONTH
+  LEFT JOIN billed AS s ON s.customer_id = c.customer_id AND s.quarter = c.cohort + INTERVAL 6 MONTH
+  WHERE c.cohort >= DATE '2025-01-01' AND c.cohort < DATE '2026-01-01'
+  GROUP BY c.cohort
+  ORDER BY c.cohort
+order_matters: true
+hints:
+- What has to be decided for each customer, once and for all, before you can count anything? And which
+  invoices do you need to look at to decide it?
+- Make one row per customer per quarter billed, and find each customer's first quarter from their whole
+  history. Then LEFT JOIN back to the quarters twice, one and two quarters on, and count matches. Filter
+  to 2025 last.
+- WITH billed AS (SELECT DISTINCT customer_id, date_trunc('quarter', invoice_date)::DATE AS quarter FROM
+  invoices WHERE ___), cohorts AS (SELECT customer_id, MIN(quarter) AS cohort FROM billed GROUP BY ___)
+  SELECT c.cohort, COUNT(*), COUNT(n.customer_id), COUNT(s.customer_id) FROM cohorts AS c LEFT JOIN billed
+  AS n ON ___ LEFT JOIN billed AS s ON ___ WHERE ___ GROUP BY c.cohort ORDER BY c.cohort
+variants:
+- id: sql-060-v1
+  prompt: |
+    A user's cohort is the calendar month of their first event (users belong to one deployment, so
+    user_id is enough). For the four cohorts of January to April 2026, how many users are in each,
+    and how many of them were active again in the next month, and in the month after that?
+
+    Return cohort (the month's first date), users, next_month and second_month, ordered by cohort.
+  reference: |
+    WITH active AS (
+        SELECT DISTINCT user_id, CAST(date_trunc('month', event_ts) AS DATE) AS month
+        FROM usage_events
+    ),
+    cohorts AS (
+        SELECT user_id, MIN(month) AS cohort FROM active GROUP BY user_id
+    )
+    SELECT c.cohort, COUNT(*) AS users,
+           COUNT(n.user_id) AS next_month, COUNT(s.user_id) AS second_month
+    FROM cohorts AS c
+    LEFT JOIN active AS n ON n.user_id = c.user_id AND n.month = c.cohort + INTERVAL 1 MONTH
+    LEFT JOIN active AS s ON s.user_id = c.user_id AND s.month = c.cohort + INTERVAL 2 MONTH
+    WHERE c.cohort >= DATE '2026-01-01' AND c.cohort < DATE '2026-05-01'
+    GROUP BY c.cohort
+    ORDER BY c.cohort
+  tables:
+  - usage_events
+tags:
+- cohort
+- retention
+- date-trunc

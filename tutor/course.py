@@ -1,18 +1,19 @@
 """The learning path: Foundation -> Execution -> Test.
 
 The path (problems/course.yaml) is a list of *units* in two stages, and then an open-ended
-Test stage. A unit is a lesson followed by problems; each of those is a *step*.
+Test stage: the mixed session and mock rounds (tutor/ramp.py, tutor/mock.py), plus capstones. A unit is a lesson followed by problems; each of those is a *step*.
 
 When a step is done:
   lesson       you pressed "I've read it" (or "I know this").
   check        solved without revealing the answer. Hints and extra submits are fine. No timer.
   guided       the same rule as a check.
   project      one step of a project: the same rule as a check.
+  capstone     one step of a capstone: the same rule as independent. No timer.
   independent  solved with no hints, no AI coach replies and no reveal. Extra submits are fine.
 
 Unlocking is in order: a unit opens when every unit before it is passed or skipped, and a
 stage opens when every unit of the stage before it is. You can skip a lesson, a unit or a
-whole stage. A skip is stored as a skip, never as a pass, and can be undone.
+whole stage. Capstones open in the Test stage, in any order, and have nothing to skip. A skip is stored as a skip, never as a pass, and can be undone.
 
 Passes are worked out from the attempt log, so solving a step's problem anywhere in the app
 counts. A miss sends you to a version you haven't used up yet (`pick_version`).
@@ -29,12 +30,14 @@ from tutor.paths import PROBLEMS_DIR
 from tutor.problems import Problem
 
 COURSE_FILE = PROBLEMS_DIR / "course.yaml"
-STAGES = ("foundation", "execution")
+STAGES = ("foundation", "execution")             # the stages you work through in order
+ALL_STAGES = (*STAGES, "test")                   # Test holds the capstones
 STAGE_NAMES = {"foundation": "Foundation", "execution": "Execution", "test": "Test"}
-ROLES = {"foundation": ("check",), "execution": ("guided", "independent", "project")}
-_FIELD = {"check": "checks", "guided": "guided", "independent": "independent", "project": "project"}
+ROLES = {"foundation": ("check",), "execution": ("guided", "independent", "project"), "test": ("capstone",)}
+_FIELD = {"check": "checks", "guided": "guided", "independent": "independent", "project": "project",
+          "capstone": "capstone"}
 PATH_TRACKS = ("sql", "python")
-MIXED = "mixed"           # a project whose steps use both tracks
+MIXED = "mixed"           # a project or capstone whose steps use both tracks
 
 
 class CourseError(ValueError):
@@ -44,7 +47,7 @@ class CourseError(ValueError):
 @dataclass(frozen=True)
 class Step:
     unit_id: str
-    kind: str                 # lesson | check | guided | independent | project
+    kind: str                 # lesson | check | guided | independent | project | capstone
     ref: str                  # lesson id or problem id
 
     @property
@@ -53,7 +56,7 @@ class Step:
 
     @property
     def untimed(self) -> bool:
-        return self.kind in ("check", "guided", "project")
+        return self.kind in ("check", "guided", "project", "capstone")
 
 
 @dataclass(frozen=True)
@@ -64,7 +67,7 @@ class Unit:
     stage: str
     lesson: str | None
     steps: tuple[Step, ...]
-    brief: str | None = None   # a project's scenario
+    brief: str | None = None   # a project's or capstone's scenario
 
     @property
     def problem_steps(self) -> tuple[Step, ...]:
@@ -115,7 +118,7 @@ class CourseState:
     @property
     def next_step(self) -> Step | None:
         """What Continue opens: the first unfinished step of the first unfinished unit."""
-        u = next((u for u in self.units if not u.complete), None)
+        u = next((u for u in self.units if not u.complete and u.unit.stage in STAGES), None)
         return next_in_unit(u) if u else None
 
     def unit(self, unit_id: str) -> UnitState:
@@ -135,14 +138,14 @@ def next_in_unit(u: UnitState) -> Step | None:
 def course_lesson_ids(path: Path = COURSE_FILE) -> list[str]:
     """The lessons the path uses, in path order. They need not belong to a skill."""
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    return [u["lesson"] for stage in STAGES for u in raw.get(stage) or []
+    return [u["lesson"] for stage in ALL_STAGES for u in raw.get(stage) or []
             if isinstance(u, dict) and isinstance(u.get("lesson"), str)]
 
 
 def load_course(problems: list[Problem], lesson_ids: set[str], path: Path = COURSE_FILE) -> list[Unit]:
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     by_id = {p.id: p for p in problems}
-    if unknown := set(raw) - set(STAGES):
+    if unknown := set(raw) - set(ALL_STAGES):
         raise CourseError(f"{path}: unknown stage(s) {sorted(unknown)}")
     units: list[Unit] = []
     seen: set[str] = set()         # unit ids, lesson ids and problem ids never clash
@@ -152,23 +155,23 @@ def load_course(problems: list[Problem], lesson_ids: set[str], path: Path = COUR
             raise CourseError(f"{where}: {value} is already used on the path")
         seen.add(value)
 
-    for stage in STAGES:
+    for stage in ALL_STAGES:
         for i, u in enumerate(raw.get(stage) or []):
             where = f"{path}: {stage}[{i}]"
             if not isinstance(u, dict) or not all(isinstance(u.get(k), str) and u.get(k)
                                                   for k in ("id", "name", "track")):
                 raise CourseError(f"{where} needs id, name and track")
             where = f"{where} ({u['id']})"
-            is_project = stage == "execution" and bool(u.get("project"))
+            is_project = stage == "test" or stage == "execution" and bool(u.get("project"))
             if u["track"] not in PATH_TRACKS and not (is_project and u["track"] == MIXED):
                 raise CourseError(f"{where}: track must be one of {PATH_TRACKS}, or {MIXED} for a project")
             brief = u.get("brief")
             if is_project and (not isinstance(brief, str) or not brief.strip()):
-                raise CourseError(f"{where}: a project needs a brief")
+                raise CourseError(f"{where}: a project or capstone needs a brief")
             if is_project and (u.get("lesson") or u.get("guided") or u.get("independent")):
-                raise CourseError(f"{where}: a project has only project steps")
+                raise CourseError(f"{where}: a project or capstone has only its own steps")
             if brief and not is_project:
-                raise CourseError(f"{where}: only a project has a brief")
+                raise CourseError(f"{where}: only a project or capstone has a brief")
             allowed = {"id", "name", "track", "lesson", "brief", *(_FIELD[r] for r in ROLES[stage])}
             if extra := set(u) - allowed:
                 raise CourseError(f"{where}: {sorted(extra)} not allowed in {stage}")
@@ -204,7 +207,7 @@ def load_course(problems: list[Problem], lesson_ids: set[str], path: Path = COUR
 def attempt_passes(kind: str, a: Attempt) -> bool:
     if not a.solved or a.revealed:
         return False
-    return kind != "independent" or not a.helped
+    return kind not in ("independent", "capstone") or not a.helped
 
 
 def step_done(step: Step, attempts: list[Attempt], lessons_read: set[str]) -> bool:
@@ -219,6 +222,9 @@ def course_state(units: list[Unit], attempts: list[Attempt], lessons_read: set[s
     unlocked = True
     for u in units:
         done = frozenset(x.key for x in u.steps if step_done(x, attempts, lessons_read))
+        if u.stage not in STAGES:       # capstones: all open together, and never skipped
+            out.append(UnitState(u, done, False, unlocked))
+            continue
         st = UnitState(u, done, u.id in skipped, unlocked)
         if st.passed:
             st = UnitState(u, done, False, unlocked)

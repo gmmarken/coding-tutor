@@ -1,0 +1,215 @@
+id: py-038
+track: python
+topic: dsa/topological-sort
+difficulty: hard
+title: A safe order to deploy
+prompt: |
+  Services depend on each other. Write `deploy_order(deps)`, where `deps` maps each service to the
+  list of services it needs running first. Return a list of every service in an order where each
+  comes after everything it needs. When several could go next, take the alphabetically first. If
+  there's no such order (a cycle), return None.
+
+  A service may appear only as something others need. It still has to be in the answer.
+function: deploy_order
+starter: |
+  import heapq
+
+  def deploy_order(deps):
+      ...
+solution: |
+  import heapq
+
+  def deploy_order(deps):
+      needs = {s: set(d) for s, d in deps.items()}
+      for d in deps.values():
+          for s in d:
+              needs.setdefault(s, set())
+      users = {s: [] for s in needs}
+      for s, d in needs.items():
+          for x in d:
+              users[x].append(s)
+      left = {s: len(d) for s, d in needs.items()}
+      ready = [s for s, n in left.items() if n == 0]
+      heapq.heapify(ready)
+      out = []
+      while ready:
+          s = heapq.heappop(ready)
+          out.append(s)
+          for u in users[s]:
+              left[u] -= 1
+              if left[u] == 0:
+                  heapq.heappush(ready, u)
+      return out if len(out) == len(needs) else None
+tests:
+- args:
+  - web:
+    - api
+    api:
+    - db
+    db: []
+  expected:
+  - db
+  - api
+  - web
+- args:
+  - web:
+    - api
+    - auth
+    api:
+    - db
+    auth:
+    - db
+  expected:
+  - db
+  - api
+  - auth
+  - web
+- args:
+  - a:
+    - b
+    b:
+    - a
+  expected: null
+- args:
+  - a:
+    - z
+    b: []
+    c:
+    - b
+  expected:
+  - b
+  - c
+  - z
+  - a
+- args:
+  - a:
+    - b
+    - b
+    b: []
+  expected:
+  - b
+  - a
+- args:
+  - ok: []
+    x:
+    - y
+    y:
+    - x
+  expected: null
+- args:
+  - {}
+  expected: []
+hints:
+- Which services can go first? Once one is deployed, what changes for the ones that needed it?
+- Count how many unmet needs each service has. Take the alphabetically first with none left, add it to
+  the answer, and lower the count of each service that needs it. If you run out before everything is placed,
+  there's a cycle.
+- |
+  def deploy_order(deps):
+      # needs: service -> set of what it needs (include the ones that are only needed)
+      # users: service -> who needs it
+      ready = [___]
+      out = []
+      while ready:
+          s = ___            # the alphabetically first
+          out.append(s)
+          for u in users[s]:
+              ___
+      return ___
+variants:
+- id: py-038-v1
+  prompt: |
+    Services depend on each other. Write `outage_reach(deps, down)`, where `deps` maps each service
+    to the list of services it needs and `down` is a service that has failed. A service is hit if it
+    needs, directly or through others, the one that's down.
+
+    Return a list of [service, steps] for every service hit, where steps is the fewest links from it
+    to `down` (1 means it needs `down` directly), sorted by steps, then name. Leave `down` itself
+    out. There can be cycles, and `down` may not appear in deps at all.
+  function: outage_reach
+  starter: |
+    from collections import deque
+
+    def outage_reach(deps, down):
+        ...
+  solution: |
+    from collections import deque
+
+    def outage_reach(deps, down):
+        users = {}
+        for s, needs in deps.items():
+            for x in needs:
+                users.setdefault(x, []).append(s)
+        steps = {down: 0}
+        queue = deque([down])
+        while queue:
+            x = queue.popleft()
+            for s in users.get(x, []):
+                if s not in steps:
+                    steps[s] = steps[x] + 1
+                    queue.append(s)
+        del steps[down]
+        return sorted(([s, n] for s, n in steps.items()), key=lambda p: (p[1], p[0]))
+  tests:
+  - args:
+    - web:
+      - api
+      api:
+      - db
+      db: []
+    - db
+    expected:
+    - - api
+      - 1
+    - - web
+      - 2
+  - args:
+    - web:
+      - api
+      - db
+      api:
+      - auth
+      auth:
+      - db
+    - db
+    expected:
+    - - auth
+      - 1
+    - - web
+      - 1
+    - - api
+      - 2
+  - args:
+    - a:
+      - b
+      b:
+      - a
+    - a
+    expected:
+    - - b
+      - 1
+  - args:
+    - a:
+      - b
+    - zzz
+    expected: []
+  - args:
+    - a:
+      - b
+      b:
+      - c
+      c:
+      - a
+      - d
+    - d
+    expected:
+    - - c
+      - 1
+    - - b
+      - 2
+    - - a
+      - 3
+tags:
+- graph
+- topological-sort
+- bfs

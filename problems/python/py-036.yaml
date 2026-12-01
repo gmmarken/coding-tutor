@@ -1,0 +1,218 @@
+id: py-036
+track: python
+topic: pandas/as-of
+difficulty: hard
+title: The price on the day
+prompt: |
+  Prices change over time. `orders` has columns order_id, product, day and qty. `prices` has
+  columns product, day and price, where a price applies from its day until that product's next
+  price. Days are "YYYY-MM-DD" strings and neither table is in any order.
+
+  Write `price_orders(orders, prices)` returning a DataFrame with columns order_id and total (qty
+  times the price on the order's day), sorted by order_id. Leave out orders placed before their
+  product had a price.
+function: price_orders
+starter: |
+  import pandas as pd
+
+  def price_orders(orders, prices):
+      ...
+solution: |
+  import pandas as pd
+
+  def price_orders(orders, prices):
+      pairs = orders.merge(prices, on="product", suffixes=("", "_from"))
+      pairs = pairs[pairs["day_from"] <= pairs["day"]]
+      latest = pairs.sort_values("day_from").groupby("order_id").tail(1)
+      out = latest.assign(total=latest["qty"] * latest["price"])
+      return out.sort_values("order_id")[["order_id", "total"]].reset_index(drop=True)
+tests:
+- args:
+  - df:
+    - order_id: 1
+      product: Atlas
+      day: '2026-02-10'
+      qty: 2
+    - order_id: 2
+      product: Atlas
+      day: '2026-03-01'
+      qty: 1
+  - df:
+    - product: Atlas
+      day: '2026-03-01'
+      price: 12.0
+    - product: Atlas
+      day: '2026-01-01'
+      price: 10.0
+  expected:
+    df:
+    - order_id: 1
+      total: 20.0
+    - order_id: 2
+      total: 12.0
+- args:
+  - df:
+    - order_id: 7
+      product: Beacon
+      day: '2026-05-05'
+      qty: 3
+    - order_id: 5
+      product: Atlas
+      day: '2026-05-05'
+      qty: 4
+    - order_id: 6
+      product: Beacon
+      day: '2026-01-01'
+      qty: 9
+  - df:
+    - product: Beacon
+      day: '2026-02-01'
+      price: 5.0
+    - product: Atlas
+      day: '2025-12-31'
+      price: 8.0
+    - product: Beacon
+      day: '2026-04-01'
+      price: 6.0
+    - product: Beacon
+      day: '2026-06-01'
+      price: 7.0
+  expected:
+    df:
+    - order_id: 5
+      total: 32.0
+    - order_id: 7
+      total: 18.0
+- args:
+  - df:
+    - order_id: 1
+      product: A
+      day: '2026-06-01'
+      qty: 1
+    - order_id: 2
+      product: A
+      day: '2026-06-01'
+      qty: 2
+  - df:
+    - product: A
+      day: '2026-01-01'
+      price: 9.0
+    - product: A
+      day: '2026-02-01'
+      price: 3.0
+  expected:
+    df:
+    - order_id: 1
+      total: 3.0
+    - order_id: 2
+      total: 6.0
+hints:
+- For one order, which of the product's prices could apply, and which of those does? Say it in words before
+  any pandas.
+- Merge on product so each order meets every price for it, keep only prices that had started by the order's
+  day, then keep the latest of those per order.
+- |
+  def price_orders(orders, prices):
+      pairs = orders.merge(prices, on=___, suffixes=("", "_from"))
+      pairs = pairs[___]
+      latest = pairs.sort_values(___).groupby(___).tail(1)
+      ...
+variants:
+- id: py-036-v1
+  prompt: |
+    `events` has columns user and minute (whole minutes, in no order). A user's session ends when
+    more than 30 minutes pass before their next event.
+
+    Write `sessions(events)` returning a DataFrame with columns user, session (1, 2, 3... per user in
+    time order), events (how many) and minutes (last event minus first), sorted by user, then
+    session.
+  function: sessions
+  starter: |
+    import pandas as pd
+
+    def sessions(events):
+        ...
+  solution: |
+    import pandas as pd
+
+    def sessions(events):
+        df = events.sort_values(["user", "minute"])
+        gap = df.groupby("user")["minute"].diff()
+        df = df.assign(new=(gap.isna() | (gap > 30)).astype(int))
+        df["session"] = df.groupby("user")["new"].cumsum()
+        out = df.groupby(["user", "session"])["minute"].agg(events="count", first="min", last="max").reset_index()
+        out["minutes"] = out["last"] - out["first"]
+        return out[["user", "session", "events", "minutes"]]
+  tests:
+  - args:
+    - df:
+      - user: ana
+        minute: 0
+      - user: ana
+        minute: 20
+      - user: ana
+        minute: 60
+    expected:
+      df:
+      - user: ana
+        session: 1
+        events: 2
+        minutes: 20
+      - user: ana
+        session: 2
+        events: 1
+        minutes: 0
+  - args:
+    - df:
+      - user: bo
+        minute: 31
+      - user: ana
+        minute: 100
+      - user: bo
+        minute: 1
+      - user: ana
+        minute: 5
+    expected:
+      df:
+      - user: ana
+        session: 1
+        events: 1
+        minutes: 0
+      - user: ana
+        session: 2
+        events: 1
+        minutes: 0
+      - user: bo
+        session: 1
+        events: 2
+        minutes: 30
+  - args:
+    - df:
+      - user: ana
+        minute: 0
+      - user: ana
+        minute: 25
+      - user: ana
+        minute: 50
+      - user: bo
+        minute: 55
+      - user: ana
+        minute: 81
+    expected:
+      df:
+      - user: ana
+        session: 1
+        events: 3
+        minutes: 50
+      - user: ana
+        session: 2
+        events: 1
+        minutes: 0
+      - user: bo
+        session: 1
+        events: 1
+        minutes: 0
+tags:
+- as-of-join
+- merge
+- sessionize

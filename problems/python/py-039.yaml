@@ -1,0 +1,212 @@
+id: py-039
+track: python
+topic: dsa/intervals
+difficulty: hard
+title: Who's covering support?
+prompt: |
+  Support shifts are [start, end] in minutes, where a shift covers start up to but not including
+  end. They can overlap and come in any order. Write `coverage_gaps(shifts, open_at, close_at)`
+  that returns every stretch between open_at and close_at that nobody covers, as [start, end]
+  pairs in time order.
+
+  Shifts can begin before open_at or run past close_at. Aim for O(n log n).
+function: coverage_gaps
+starter: |
+  def coverage_gaps(shifts, open_at, close_at):
+      ...
+solution: |
+  def coverage_gaps(shifts, open_at, close_at):
+      gaps, covered_to = [], open_at
+      for start, end in sorted(shifts):
+          if start >= close_at:
+              break
+          if start > covered_to:
+              gaps.append([covered_to, start])
+          covered_to = max(covered_to, end)
+      if covered_to < close_at:
+          gaps.append([covered_to, close_at])
+      return gaps
+tests:
+- args:
+  - - - 60
+      - 120
+    - - 180
+      - 240
+  - 60
+  - 300
+  expected:
+  - - 120
+    - 180
+  - - 240
+    - 300
+- args:
+  - - - 0
+      - 100
+    - - 50
+      - 80
+    - - 90
+      - 150
+  - 0
+  - 150
+  expected: []
+- args:
+  - - - 0
+      - 100
+    - - 10
+      - 20
+    - - 110
+      - 120
+  - 0
+  - 120
+  expected:
+  - - 100
+    - 110
+- args:
+  - - - 200
+      - 300
+    - - 0
+      - 50
+  - 20
+  - 250
+  expected:
+  - - 50
+    - 200
+- args:
+  - []
+  - 0
+  - 60
+  expected:
+  - - 0
+    - 60
+- args:
+  - - - 0
+      - 10
+    - - 10
+      - 20
+  - 0
+  - 20
+  expected: []
+- args:
+  - - - 500
+      - 600
+  - 0
+  - 100
+  expected:
+  - - 0
+    - 100
+- args:
+  - - - -50
+      - -10
+    - - -5
+      - 30
+  - 0
+  - 60
+  expected:
+  - - 30
+    - 60
+hints:
+- Sort the shifts by start and walk along them. What single number do you need to remember as you go?
+- Remember how far you're covered so far, starting at open_at. A shift that starts after that leaves a
+  gap. Then move the mark to whichever is further, the mark or the shift's end. Finish by checking the
+  last stretch.
+- |
+  def coverage_gaps(shifts, open_at, close_at):
+      gaps, covered_to = [], open_at
+      for start, end in sorted(shifts):
+          ...
+          covered_to = ___
+      ...
+      return gaps
+variants:
+- id: py-039-v1
+  prompt: |
+    Write `busiest_window(times, width)`. `times` is a list of event times (whole seconds, any order).
+    Find the window of `width` seconds holding the most events. A window that starts at t covers t up
+    to but not including t + width, and it must start at one of the event times.
+
+    Return [start, count], taking the earliest start on a tie, or None if there are no events. Aim
+    for O(n log n).
+  function: busiest_window
+  starter: |
+    def busiest_window(times, width):
+        ...
+  solution: |
+    def busiest_window(times, width):
+        ts = sorted(times)
+        best, end = None, 0
+        for i, start in enumerate(ts):
+            end = max(end, i)
+            while end < len(ts) and ts[end] < start + width:
+                end += 1
+            if best is None or end - i > best[1]:
+                best = [start, end - i]
+        return best
+  tests:
+  - args:
+    - - 1
+      - 2
+      - 3
+      - 10
+      - 11
+    - 5
+    expected:
+    - 1
+    - 3
+  - args:
+    - - 0
+      - 10
+      - 20
+    - 10
+    expected:
+    - 0
+    - 1
+  - args:
+    - - 30
+      - 5
+      - 31
+      - 6
+      - 32
+      - 7
+      - 33
+    - 4
+    expected:
+    - 30
+    - 4
+  - args:
+    - - 4
+      - 4
+      - 4
+      - 9
+    - 1
+    expected:
+    - 4
+    - 3
+  - args:
+    - []
+    - 5
+    expected: null
+  - args:
+    - - 0
+      - 5
+      - 9
+      - 10
+      - 14
+    - 10
+    expected:
+    - 5
+    - 4
+  - args:
+    - - 0
+      - 1
+      - 8
+      - 9
+      - 10
+      - 11
+    - 4
+    expected:
+    - 8
+    - 4
+tags:
+- intervals
+- sliding-window
+- sorting

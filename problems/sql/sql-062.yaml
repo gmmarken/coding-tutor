@@ -1,0 +1,99 @@
+id: sql-062
+track: sql
+topic: mixed/sla
+difficulty: hard
+title: Who is missing the deadline?
+prompt: |
+  Support promises a deadline for every ticket. For tickets opened on or after January 1, 2026:
+
+  A ticket's deadline is opened_at plus 1 day for P1, 3 days for P2, 7 days for P3 and 14 days for
+  P4 (priority is hand-typed, so clean it). The data runs to the end of June 30, 2026, so treat
+  midnight at the start of July 1 as now.
+
+  - A closed ticket was late if it closed after its deadline.
+  - A ticket that's still open is late if its deadline is before now. If its deadline hasn't
+    passed yet, leave it out: we can't say.
+  - Leave out tickets that closed before they opened. They're data errors.
+
+  For each account manager ('unassigned' where the customer has none), return manager, judged (the
+  tickets you can judge), late, and late_pct (a percentage rounded to 1 decimal). Row order
+  doesn't matter.
+tables:
+- customers
+- tickets
+reference: |
+  WITH due AS (
+      SELECT COALESCE(c.account_manager, 'unassigned') AS who, t.opened_at, t.closed_at,
+             t.opened_at + CASE UPPER(TRIM(t.priority)) WHEN 'P1' THEN INTERVAL 1 DAY
+                                                        WHEN 'P2' THEN INTERVAL 3 DAY
+                                                        WHEN 'P3' THEN INTERVAL 7 DAY
+                                                        ELSE INTERVAL 14 DAY END AS deadline
+      FROM tickets AS t
+      JOIN customers AS c ON c.customer_id = t.customer_id
+      WHERE t.opened_at >= TIMESTAMP '2026-01-01'
+        AND (t.closed_at IS NULL OR t.closed_at >= t.opened_at)
+  ),
+  judged AS (
+      SELECT who,
+             CASE WHEN COALESCE(closed_at, TIMESTAMP '2026-07-01') > deadline THEN 1 ELSE 0 END AS late
+      FROM due
+      WHERE closed_at IS NOT NULL OR deadline < TIMESTAMP '2026-07-01'
+  )
+  SELECT who, COUNT(*) AS judged, SUM(late) AS late, ROUND(100.0 * SUM(late) / COUNT(*), 1) AS late_pct
+  FROM judged
+  GROUP BY who
+order_matters: false
+hints:
+- 'Before any counting, every ticket needs two things: its deadline, and whether you''re able to judge
+  it. What do you compare the deadline with when a ticket is still open?'
+- One CTE works out the deadline (CASE on the cleaned priority, giving an INTERVAL to add to opened_at)
+  and drops the data errors. The next keeps only tickets you can judge and marks each late or not. Then
+  group.
+- WITH due AS (SELECT ___, opened_at + CASE UPPER(TRIM(priority)) WHEN 'P1' THEN INTERVAL 1 DAY ___ END
+  AS deadline FROM tickets ___ WHERE ___), judged AS (SELECT ___, CASE WHEN COALESCE(closed_at, ___) >
+  deadline THEN 1 ELSE 0 END AS late FROM due WHERE ___) SELECT ___ FROM judged GROUP BY ___
+variants:
+- id: sql-062-v1
+  prompt: |
+    Support promises a deadline for every ticket. For tickets opened on or after April 1, 2026:
+
+    A ticket's deadline is opened_at plus 1 day for P1, 3 days for P2, 7 days for P3 and 14 days for
+    P4 (priority is hand-typed, so clean it). The data runs to the end of June 30, 2026, so treat
+    midnight at the start of July 1 as now.
+
+    - A closed ticket was late if it closed after its deadline.
+    - A ticket that's still open is late if its deadline is before now. If its deadline hasn't
+      passed yet, leave it out: we can't say.
+    - Leave out tickets that closed before they opened. They're data errors.
+
+    For each product, through the ticket's own deployment_id ('no deployment' where the ticket has
+    none), return product, judged (the tickets you can judge), late, and late_pct (a percentage
+    rounded to 1 decimal). Row order doesn't matter.
+  reference: |
+    WITH due AS (
+        SELECT COALESCE(d.product, 'no deployment') AS who, t.opened_at, t.closed_at,
+               t.opened_at + CASE UPPER(TRIM(t.priority)) WHEN 'P1' THEN INTERVAL 1 DAY
+                                                          WHEN 'P2' THEN INTERVAL 3 DAY
+                                                          WHEN 'P3' THEN INTERVAL 7 DAY
+                                                          ELSE INTERVAL 14 DAY END AS deadline
+        FROM tickets AS t
+        LEFT JOIN deployments AS d ON d.deployment_id = t.deployment_id
+        WHERE t.opened_at >= TIMESTAMP '2026-04-01'
+          AND (t.closed_at IS NULL OR t.closed_at >= t.opened_at)
+    ),
+    judged AS (
+        SELECT who,
+               CASE WHEN COALESCE(closed_at, TIMESTAMP '2026-07-01') > deadline THEN 1 ELSE 0 END AS late
+        FROM due
+        WHERE closed_at IS NOT NULL OR deadline < TIMESTAMP '2026-07-01'
+    )
+    SELECT who, COUNT(*) AS judged, SUM(late) AS late, ROUND(100.0 * SUM(late) / COUNT(*), 1) AS late_pct
+    FROM judged
+    GROUP BY who
+  tables:
+  - deployments
+  - tickets
+tags:
+- business-rule
+- case
+- nulls

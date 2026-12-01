@@ -1,0 +1,80 @@
+id: sql-059
+track: sql
+topic: joins/recursive
+difficulty: hard
+title: The whole corporate family
+prompt: |
+  Some customers are subsidiaries (parent_customer_id), and a subsidiary can have subsidiaries of
+  its own. A family is a customer with no parent plus everyone below it, at any level.
+
+  For each family with at least one subsidiary, return root_id (the customer with no parent),
+  subsidiaries (everyone below the root), levels (how many steps down the deepest one is, so 1
+  means only direct subsidiaries) and live_deployments (status 'live', across the whole family
+  including the root; 0 if none). Row order doesn't matter.
+tables:
+- customers
+- deployments
+reference: |
+  WITH RECURSIVE family AS (
+      SELECT customer_id AS root_id, customer_id, 0 AS level
+      FROM customers
+      WHERE parent_customer_id IS NULL
+      UNION ALL
+      SELECT f.root_id, c.customer_id, f.level + 1
+      FROM family AS f
+      JOIN customers AS c ON c.parent_customer_id = f.customer_id
+  ),
+  live AS (
+      SELECT customer_id, COUNT(*) AS n FROM deployments WHERE status = 'live' GROUP BY customer_id
+  )
+  SELECT f.root_id, COUNT(*) - 1 AS subsidiaries, MAX(f.level) AS levels,
+         COALESCE(SUM(l.n), 0) AS live_deployments
+  FROM family AS f
+  LEFT JOIN live AS l ON l.customer_id = f.customer_id
+  GROUP BY f.root_id
+  HAVING COUNT(*) > 1
+order_matters: false
+hints:
+- One self-join finds direct subsidiaries. How would you keep going until there's nobody left below?
+- 'A recursive CTE: start from the customers with no parent, then keep joining the rows found so far to
+  their children, carrying the root along. Once everyone is tagged with a root, it''s a GROUP BY. Summarise
+  deployments first so they can''t multiply rows.'
+- WITH RECURSIVE family AS (SELECT customer_id AS root_id, customer_id, 0 AS level FROM customers WHERE
+  ___ UNION ALL SELECT f.root_id, ___, ___ FROM family AS f JOIN customers AS c ON ___), live AS (___)
+  SELECT root_id, ___ FROM family LEFT JOIN live ON ___ GROUP BY root_id HAVING ___
+variants:
+- id: sql-059-v1
+  prompt: |
+    Some customers are subsidiaries (parent_customer_id), and a subsidiary can have subsidiaries of
+    its own. A family is a customer with no parent plus everyone below it, at any level.
+
+    For each family with at least one subsidiary and at least one ticket, return root_id (the
+    customer with no parent), family_tickets (across the whole family including the root) and
+    subsidiary_pct (the share opened by everyone except the root, as a percentage rounded to 1
+    decimal). Row order doesn't matter.
+  reference: |
+    WITH RECURSIVE family AS (
+        SELECT customer_id AS root_id, customer_id, 0 AS level
+        FROM customers
+        WHERE parent_customer_id IS NULL
+        UNION ALL
+        SELECT f.root_id, c.customer_id, f.level + 1
+        FROM family AS f
+        JOIN customers AS c ON c.parent_customer_id = f.customer_id
+    ),
+    counts AS (
+        SELECT customer_id, COUNT(*) AS n FROM tickets GROUP BY customer_id
+    )
+    SELECT f.root_id, SUM(t.n) AS family_tickets,
+           ROUND(100.0 * COALESCE(SUM(CASE WHEN f.level > 0 THEN t.n END), 0) / SUM(t.n), 1) AS subsidiary_pct
+    FROM family AS f
+    LEFT JOIN counts AS t ON t.customer_id = f.customer_id
+    GROUP BY f.root_id
+    HAVING COUNT(*) > 1 AND SUM(t.n) > 0
+  tables:
+  - customers
+  - tickets
+tags:
+- recursive-cte
+- hierarchy
+- fan-out

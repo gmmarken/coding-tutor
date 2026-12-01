@@ -1,0 +1,213 @@
+id: py-037
+track: python
+topic: debugging/pagination
+difficulty: hard
+title: Fix the paginated export
+prompt: |
+  `fetch_all(pages)` should walk an API's pages from "start" and return every item once, in the
+  order first seen. `pages` maps a cursor to {"items": [...], "next": cursor or None}.
+
+  The real API misbehaves: a page can be empty with more pages after it, an item can show up on two
+  pages, and a page can point back to one you've already visited (stop there). The last page must
+  be included. The function must not change its input, and calling it twice must give the same
+  answer.
+
+  In your approach, name every bug you find and why it's wrong, then fix them.
+function: fetch_all
+starter: |
+  def fetch_all(pages, out=[]):
+      cursor = "start"
+      for _ in range(len(pages)):
+          page = pages[cursor]
+          if not page["items"] or page["next"] is None:
+              break
+          out.extend(page["items"])
+          cursor = page["next"]
+      return out
+solution: |
+  def fetch_all(pages):
+      out, seen_items, visited = [], set(), set()
+      cursor = "start"
+      while cursor is not None and cursor not in visited:
+          visited.add(cursor)
+          page = pages[cursor]
+          for item in page["items"]:
+              if item not in seen_items:
+                  seen_items.add(item)
+                  out.append(item)
+          cursor = page["next"]
+      return out
+tests:
+- args:
+  - start:
+      items:
+      - 1
+      - 2
+      next: p2
+    p2:
+      items:
+      - 3
+      next: null
+  expected:
+  - 1
+  - 2
+  - 3
+- args:
+  - start:
+      items:
+      - 1
+      next: p2
+    p2:
+      items: []
+      next: p3
+    p3:
+      items:
+      - 4
+      next: null
+  expected:
+  - 1
+  - 4
+- args:
+  - start:
+      items:
+      - 1
+      - 2
+      next: p2
+    p2:
+      items:
+      - 2
+      - 3
+      - 3
+      next: null
+  expected:
+  - 1
+  - 2
+  - 3
+- args:
+  - start:
+      items:
+      - 1
+      next: p2
+    p2:
+      items:
+      - 2
+      next: start
+  expected:
+  - 1
+  - 2
+- args:
+  - start:
+      items:
+      - 5
+      - 6
+      next: null
+  expected:
+  - 5
+  - 6
+- args:
+  - start:
+      items: []
+      next: null
+  expected: []
+hints:
+- Run it by hand on two pages. Which page's items never make it into the result? Then run it on a second
+  call.
+- There are four faults. The default list is shared between calls. The loop stops at an empty page. It
+  stops before adding the last page's items. Nothing notices repeats, of items or of cursors.
+- |
+  def fetch_all(pages):
+      out, seen_items, visited = [], set(), set()
+      cursor = "start"
+      while ___ and ___:
+          visited.add(cursor)
+          ...
+variants:
+- id: py-037-v1
+  prompt: |
+    `latest_versions(records)` should return a dict of package name to its newest version string.
+    Each record is [name, version, status]. Versions look like "1.10.2" and compare number by number,
+    so "1.10.0" is newer than "1.9.5" and "2.0" is the same as "2.0.0" (on a tie, keep the one seen
+    first). Records with status "yanked" don't count. The function must not change its input.
+
+    In your approach, name every bug you find and why it's wrong, then fix them.
+  function: latest_versions
+  starter: |
+    def latest_versions(records):
+        best = {}
+        for record in records:
+            if record[2] == "yanked":
+                records.remove(record)
+                continue
+            name, version = record[0], record[1]
+            if name not in best or version >= best[name]:
+                best[name] = version
+        return best
+  solution: |
+    def latest_versions(records):
+        def key(version):
+            parts = [int(p) for p in version.split(".")]
+            while parts and parts[-1] == 0:
+                parts.pop()
+            return parts
+
+        best = {}
+        for name, version, status in records:
+            if status == "yanked":
+                continue
+            if name not in best or key(version) > key(best[name]):
+                best[name] = version
+        return best
+  tests:
+  - args:
+    - - - tool
+        - 1.9.5
+        - ok
+      - - tool
+        - 1.10.0
+        - ok
+    expected:
+      tool: 1.10.0
+  - args:
+    - - - tool
+        - 1.2.0
+        - ok
+      - - tool
+        - 9.0.0
+        - yanked
+      - - tool
+        - 8.0.0
+        - yanked
+      - - lib
+        - '0.1'
+        - ok
+    expected:
+      tool: 1.2.0
+      lib: '0.1'
+  - args:
+    - - - lib
+        - '2.0'
+        - ok
+      - - lib
+        - 2.0.0
+        - ok
+    expected:
+      lib: '2.0'
+  - args:
+    - - - lib
+        - 2.0.1
+        - ok
+      - - lib
+        - '2.0'
+        - ok
+      - - old
+        - '1.0'
+        - yanked
+    expected:
+      lib: 2.0.1
+  - args:
+    - []
+    expected: {}
+tags:
+- debugging
+- pagination
+- mutable-default

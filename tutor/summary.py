@@ -1,4 +1,4 @@
-"""The end-of-session summary for a Today session. Deterministic, from the attempt log.
+"""The end-of-session summary for a mixed session. Deterministic, from the attempt log.
 
 It answers four questions: how did each item go, what levelled up, what slipped (and when
 it comes back), and what's next.
@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from tutor.attempts import Attempt
-from tutor.drill import build_queue, is_clean, over_target
+from tutor.drill import build_queue, is_clean, over_target, over_text
 from tutor.problems import Problem
-from tutor.skills import Skill, SkillState, TodayItem, skill_states
+from tutor.ramp import TRACK_NAMES, SessionItem, ramp_states
+from tutor.skills import Skill, SkillState, skill_states
 
 RESULT_TEXT = {
     "clean": "✅ Clean",
@@ -36,7 +37,7 @@ class SessionSummary:
     level_ups: tuple[tuple[str, str, str], ...]     # (skill, from label, to label)
     reviews: tuple[tuple[str, date], ...]           # (title, when it comes back)
     next_steps: tuple[tuple[str, str, str], ...]    # (skill, current label, next step)
-    next_new_skill: str | None
+    ramp: tuple[tuple[str, str, str, str], ...]     # (track, level, next step, 'up' | 'down' | '')
 
     @property
     def clean(self) -> int:
@@ -85,14 +86,14 @@ def _outcome(a: Attempt | None) -> tuple[str, str]:
         if a.coach_replies:
             bits.append("coach help")
         if over_target(a):
-            bits.append("over 5:00")
+            bits.append(over_text(a))
         return "help", ", ".join(bits)
     return "unsolved", f"{a.submissions} submit(s)"
 
 
-def summarize_session(items: list[TodayItem], attempts: list[Attempt], created: datetime,
+def summarize_session(items: list[SessionItem], attempts: list[Attempt], created: datetime,
                       start_levels: dict[str, int], skills: list[Skill], problems: list[Problem],
-                      ) -> SessionSummary:
+                      start_ramp: dict[str, int] | None = None) -> SessionSummary:
     by_id = {p.id: p for p in problems}
     skill_by_id = {s.id: s for s in skills}
     states = {st.skill.id: st for st in skill_states(skills, problems, attempts)}
@@ -121,20 +122,17 @@ def summarize_session(items: list[TodayItem], attempts: list[Attempt], created: 
     next_steps = tuple((states[s].skill.name, states[s].label, states[s].next_step)
                        for s in touched if states[s].started and not states[s].skill.path_only)
 
-    next_new = None
-    for s in skills:
-        if s.path_only or states[s.id].started or any(a.problem_id in s.problem_ids and a.submissions for a in attempts):
-            continue
-        waiting = [skill_by_id[r].name for r in s.requires if states[r].level < 2]
-        next_new = s.name + (f" (unlocks once {', '.join(waiting)} reach{'es' if len(waiting) == 1 else ''} "
-                             "level 2)" if waiting else " (ready to start)")
-        break
+    ramp = []
+    for track, r in ramp_states(problems, attempts).items():
+        before = (start_ramp or {}).get(track, r.level.number)
+        moved = "up" if r.level.number > before else "down" if r.level.number < before else ""
+        ramp.append((TRACK_NAMES[track], r.label, r.next_step, moved))
 
-    return SessionSummary(tuple(outcomes), level_ups, tuple(reviews), next_steps, next_new)
+    return SessionSummary(tuple(outcomes), level_ups, tuple(reviews), next_steps, tuple(ramp))
 
 
 def to_markdown(summary: SessionSummary, day: date) -> str:
-    lines = [f"# Today's session ({day.isoformat()}): {summary.headline}", "",
+    lines = [f"# Mixed session ({day.isoformat()}): {summary.headline}", "",
              "| Item | Skill | Result | Time |", "|---|---|---|---|"]
     for o in summary.outcomes:
         t = "–" if o.seconds is None else f"{int(o.seconds) // 60}:{int(o.seconds) % 60:02d}"
@@ -146,6 +144,5 @@ def to_markdown(summary: SessionSummary, day: date) -> str:
                   + "; ".join(f"{t} ({when(d, day)})" for t, d in summary.reviews)]
     if summary.next_steps:
         lines += ["", "**Next:** " + "; ".join(f"{s} ({lbl}): {nxt}" for s, lbl, nxt in summary.next_steps)]
-    if summary.next_new_skill:
-        lines += ["", f"**Next new skill:** {summary.next_new_skill}"]
+    lines += ["", "**Ramp:** " + "; ".join(f"{t}: {lbl} ({nxt})" for t, lbl, nxt, _ in summary.ramp)]
     return "\n".join(lines) + "\n"

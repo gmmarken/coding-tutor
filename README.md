@@ -1,7 +1,7 @@
 # coding-tutor
 
 A local practice app for live SQL, Python and spoken-concept interview rounds:
-56 SQL problems, 34 Python problems and 15 spoken concept prompts, each with a variant
+69 SQL problems, 41 Python problems and 15 spoken concept prompts, each with a variant
 for repeat drill, arranged as one path: Foundation, then Execution, then Test.
 **AI to learn, not AI to do:** the model can coach, but it never writes your answer
 and never decides whether you got it right. Grading is deterministic.
@@ -35,7 +35,8 @@ Each step builds on the one before it.
     answer-leak check, a check for verdicts, and hand-written questions when there's no key.
 15. ✅ **Execution content:** 18 one-topic units (a lesson, a guided problem, then on your own) and
     two multi-step projects whose later steps build on your own earlier answers.
-16. **Test stage:** the difficulty ramp, timed mocks, capstones and more hard problems.
+16. ✅ **Test stage:** a five-level difficulty ramp for SQL and Python that drives the mixed session,
+    timed mock rounds, two capstones and 12 more hard problems.
 
 Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.
 
@@ -62,7 +63,7 @@ Close its Terminal window to stop it. Or run it directly:
 ```
 
 Press **Continue**, then **Start** on a problem. The prompt and (outside Foundation) the
-5-minute clock appear together.
+clock appear together: the target is 5 minutes, or 10 for a hard problem.
 Explain your approach in 8+ words to unlock the editor. **Run** shows your rows without
 grading. **Submit** grades and logs. **Hint** shows the next of three hints. **Reveal**
 unlocks after your first submit; once you've solved it, the reference answer is shown anyway
@@ -75,7 +76,8 @@ and doesn't count against you. **New attempt** starts the problem over.
 | **Foundation** | a lesson, then checks on it, no timer | you solve it without revealing the answer (hints are fine) |
 | **Execution** | a lesson, a guided problem, then problems on your own | guided: same as a check; on your own: no hints, no AI coach, no reveal (extra submits are fine) |
 | **Projects** (in Execution) | a brief, then four steps in SQL or Python, no timer; each step shows your own accepted answers so far | same as a check |
-| **Test** | practice only, the mixed session below | open-ended |
+| **Test** | practice only: the mixed session and mock rounds below | open-ended |
+| **Capstones** (in Test) | a brief, then four hard steps, no timer; any order | solved with no hints, no AI coach and no reveal |
 
 Units unlock in order. A miss sends you back to the lesson and a different version. You can
 test out of a lesson, skip a unit or skip a whole stage; a skip is recorded as a skip, never a
@@ -83,29 +85,45 @@ pass, and can be undone. Concepts are an optional track, under **Practice**. The
 `problems/course.yaml`; the rules are `tutor/course.py`.
 
 **Mixed session** (Practice, opens in the Test stage): 5 items across SQL and Python. Due
-reviews come first, then new skills (in teaching order, at most two in the learning stage at
-once, and only after their prerequisites), then your next step up in each skill you've
-started. Each skill has a level, from New, through Learning (solved one, help is fine), to one
-level per difficulty passed. Passing a difficulty takes clean solves on 2 different problems
-or variants. Two misses in a row at a level step you back one difficulty. Rules:
-`tutor/skills.py`; the map of problems to skills: `problems/skills.yaml`.
+reviews come first (two at most), then problems at your **ramp level**, easiest first:
+
+| Level | You're given |
+|---|---|
+| 1 Warm-up | easy and medium |
+| 2 Steady | medium |
+| 3 Stretch | medium and hard |
+| 4 Hard | hard |
+| 5 Interview pace | hard, with 7:30 instead of 10:00 |
+
+SQL and Python each have their own level. Three clean solves in your last four tries at the
+level's hardest difficulty move you up. Two misses in a row move you down. Only the mixed
+session and mock rounds count, and a version you solved or saw in the last week doesn't. Rules:
+`tutor/ramp.py`. The map of problems to skills, and each skill's own level (shown on Progress):
+`problems/skills.yaml`, `tutor/skills.py`.
+
+**Mock rounds** (Practice, opens in the Test stage): a SQL screen, a Python screen (3 problems
+each) or a mixed round (4), on one clock of 21 to 48 minutes depending on your level. Run as
+often as you like, but each problem takes one submit, and you only find out how you did at the
+end. No hints, coach or reveal, and the rest of the app is closed while the clock runs. A round
+survives a page refresh. What isn't submitted in time counts as not answered; you pass with at
+most one problem missed. The report shows your answers beside the reference ones. Rules:
+`tutor/mock.py`, enforced in `tutor/attempts.py`.
 
 **Lessons**: the idea, a worked example, common traps and a self-check. On the path the lesson
 stays one click away on each problem, and **Library** lets you read any of them whenever you like. Files: `problems/lessons/<skill-id>.md`. Every code block in them
 is run by the tests.
 
 When you finish all five, the page shows a **session summary**: how each item went
-(clean, with help, revealed, not solved), level-ups, what comes back for review and when,
-what's next in each skill, and which new skill unlocks next (and what it's waiting on). You
-can download it as Markdown. Rules: `tutor/summary.py`.
+(clean, with help, revealed, not solved), where you are on the ramp, level-ups, what comes back
+for review and when, and what's next in each skill. You can download it as Markdown. Rules: `tutor/summary.py`.
 
 **Review queue** (Practice): any problem you didn't solve *cleanly* (right on the first
-submit, no hints or coach help, no reveal, under 5:00; untimed path steps have no time target) goes into the queue and stays there until you do.
+submit, no hints or coach help, no reveal, under the time target; untimed path steps have none) goes into the queue and stays there until you do.
 It offers an untried hand-written variant straight away (a new question on the same skill),
 otherwise a retry of the version you did longest ago, due one day after your last attempt.
 Rules: `tutor/drill.py`. The first 30 SQL problems: `docs/sql-problem-plan.md`.
 
-**Progress** (sidebar): clean-solve rate, first-submit accuracy, share solved under 5:00,
+**Progress** (sidebar): clean-solve rate, first-submit accuracy, share solved in time,
 median solve time, coverage, streak and drill queue, then the same numbers by topic and by
 difficulty, with your weakest topics called out. **Download proof log** saves a Markdown
 summary (counts only, no answers or code) you can share as a record of practice. From the terminal:
@@ -209,7 +227,9 @@ most. Reveal unlocks only after a submit.
 | `tutor/pyrunner.py`, `tutor/_pychild.py` | Runs and grades Python answers in an isolated child process. |
 | `tutor/ai_hints.py` | Claude-written hints, the leak check and the fallback. |
 | `tutor/concepts.py` | Rubric scoring for the spoken concept prompts. |
-| `tutor/skills.py` | Skill levels and the mixed session. |
+| `tutor/skills.py` | Skill levels. |
+| `tutor/ramp.py` | The Test stage's ramp and the mixed session. |
+| `tutor/mock.py` | Timed mock rounds. |
 | `problems/skills.yaml` | Which problems belong to which skill, in teaching order. |
 | `tutor/coach.py` | The "I'm stuck" coach. |
 | `tutor/course.py`, `problems/course.yaml` | The path: stages, units, unlock and skip rules. |

@@ -1,0 +1,197 @@
+id: sql-067
+track: sql
+topic: capstone/renewal-desk
+difficulty: hard
+title: 'Renewal desk 4: the call list'
+prompt: |
+  The renewal list: contracts renew on the anniversary of signup_date, and we want the customers
+  renewing between July 1 and September 30, 2026. Some companies were entered twice (the same name apart
+  from case and stray spaces). Keep the one with the lowest customer_id and ignore the other entry
+  altogether, including anything billed to it or used by it.
+
+  Score everyone on the list and say who to call first. Add up:
+
+  - 4 points if they have no deployment with status 'live' and environment 'prod'
+  - 3 points if they had no users at all in Q1 and Q2 2026, or if their Q2 users (April to June)
+    were below 80% of their Q1 users (January to March), across all their deployments
+  - 2 points if they owe anything on open invoices dated before June 1, 2026
+  - 1 point if they opened at least 2 tickets in Q2 2026 with priority P1 or P2 (hand-typed, so
+    clean it)
+
+  billed_12m is their non-void invoices dated July 1, 2025 to June 30, 2026, counting an invoice
+  entered twice (same customer, date, amount and status) once, or 0 if there are none. Keep those with at
+  least 2 points. Return place (1 is the first call: most points, then highest billed_12m, then
+  lowest customer_id), customer_id, renewal_date, points and billed_12m, ordered by place.
+tables:
+- customers
+- deployments
+- invoices
+- tickets
+- usage_events
+reference: |
+  WITH named AS (
+      SELECT customer_id, company_name, signup_date,
+             MIN(customer_id) OVER (PARTITION BY LOWER(TRIM(company_name))) AS real_id
+      FROM customers
+  ),
+  renewing AS (
+      SELECT customer_id, TRIM(company_name) AS company, signup_date,
+             make_date(2026, month(signup_date), day(signup_date)) AS renewal_date
+      FROM named
+      WHERE customer_id = real_id AND month(signup_date) IN (7, 8, 9)
+  ),
+  used AS (
+      SELECT d.customer_id,
+             COUNT(DISTINCT CASE WHEN e.event_ts < TIMESTAMP '2026-04-01' THEN e.user_id END) AS q1_users,
+             COUNT(DISTINCT CASE WHEN e.event_ts >= TIMESTAMP '2026-04-01' THEN e.user_id END) AS q2_users
+      FROM deployments AS d
+      JOIN usage_events AS e ON e.deployment_id = d.deployment_id
+      WHERE e.event_ts >= TIMESTAMP '2026-01-01' AND e.event_ts < TIMESTAMP '2026-07-01'
+      GROUP BY d.customer_id
+  ),
+  trend AS (
+      SELECT r.customer_id, r.renewal_date,
+             COALESCE(u.q1_users, 0) AS q1_users, COALESCE(u.q2_users, 0) AS q2_users
+      FROM renewing AS r
+      LEFT JOIN used AS u ON u.customer_id = r.customer_id
+  ),
+  clean AS (
+      SELECT DISTINCT customer_id, invoice_date, amount_usd, status
+      FROM invoices
+      WHERE status <> 'void'
+  ),
+  money AS (
+      SELECT customer_id,
+             SUM(CASE WHEN invoice_date >= DATE '2025-07-01' THEN amount_usd ELSE 0 END) AS billed_12m,
+             SUM(CASE WHEN status = 'open' AND invoice_date < DATE '2026-06-01' THEN amount_usd ELSE 0 END) AS overdue
+      FROM clean
+      GROUP BY customer_id
+  ),
+  live AS (
+      SELECT DISTINCT customer_id FROM deployments WHERE status = 'live' AND environment = 'prod'
+  ),
+  urgent AS (
+      SELECT customer_id
+      FROM tickets
+      WHERE UPPER(TRIM(priority)) IN ('P1', 'P2')
+        AND opened_at >= TIMESTAMP '2026-04-01' AND opened_at < TIMESTAMP '2026-07-01'
+      GROUP BY customer_id
+      HAVING COUNT(*) >= 2
+  ),
+  scored AS (
+      SELECT t.customer_id, t.renewal_date, COALESCE(m.billed_12m, 0) AS billed_12m,
+             CASE WHEN l.customer_id IS NULL THEN 4 ELSE 0 END
+             + CASE WHEN t.q1_users + t.q2_users = 0 OR t.q2_users < 0.8 * t.q1_users THEN 3 ELSE 0 END
+             + CASE WHEN COALESCE(m.overdue, 0) > 0 THEN 2 ELSE 0 END
+             + CASE WHEN u.customer_id IS NOT NULL THEN 1 ELSE 0 END AS points
+      FROM trend AS t
+      LEFT JOIN money AS m ON m.customer_id = t.customer_id
+      LEFT JOIN live AS l ON l.customer_id = t.customer_id
+      LEFT JOIN urgent AS u ON u.customer_id = t.customer_id
+  )
+  SELECT ROW_NUMBER() OVER (ORDER BY points DESC, billed_12m DESC, customer_id) AS place,
+         customer_id, renewal_date, points, billed_12m
+  FROM scored
+  WHERE points >= 2
+  ORDER BY place
+order_matters: true
+hints:
+- Your first three steps are most of this. What's left is two yes/no facts per customer, a score and an
+  order.
+- Keep every piece at one row per customer, LEFT JOIN them all to the renewal list, add up four CASEs,
+  then number the rows you keep.
+- WITH ___ (steps 1 to 3), live AS (SELECT DISTINCT customer_id FROM ___), urgent AS (___ HAVING ___),
+  scored AS (SELECT ___, CASE WHEN ___ THEN 4 ELSE 0 END + ___ AS points FROM ___) SELECT ROW_NUMBER()
+  OVER (ORDER BY ___), ___ FROM scored WHERE ___ ORDER BY ___
+variants:
+- id: sql-067-v1
+  prompt: |
+    The renewal list: contracts renew on the anniversary of signup_date, and we want the customers
+    renewing between October 1 and December 31, 2026. Some companies were entered twice (the same name apart
+    from case and stray spaces). Keep the one with the lowest customer_id and ignore the other entry
+    altogether, including anything billed to it or used by it.
+
+    Score everyone on the list and say who to call first. Add up:
+
+    - 4 points if they have no deployment with status 'live' and environment 'prod'
+    - 3 points if they had no users at all in Q1 and Q2 2026, or if their Q2 users (April to June)
+      were below 80% of their Q1 users (January to March), across all their deployments
+    - 2 points if they owe anything on open invoices dated before June 1, 2026
+    - 1 point if they opened at least 2 tickets in Q2 2026 with priority P1 or P2 (hand-typed, so
+      clean it)
+
+    billed_12m is their non-void invoices dated July 1, 2025 to June 30, 2026, counting an invoice
+    entered twice (same customer, date, amount and status) once, or 0 if there are none. Keep those with at
+    least 2 points. Return place (1 is the first call: most points, then highest billed_12m, then
+    lowest customer_id), customer_id, renewal_date, points and billed_12m, ordered by place.
+  reference: |
+    WITH named AS (
+        SELECT customer_id, company_name, signup_date,
+               MIN(customer_id) OVER (PARTITION BY LOWER(TRIM(company_name))) AS real_id
+        FROM customers
+    ),
+    renewing AS (
+        SELECT customer_id, TRIM(company_name) AS company, signup_date,
+               make_date(2026, month(signup_date), day(signup_date)) AS renewal_date
+        FROM named
+        WHERE customer_id = real_id AND month(signup_date) IN (10, 11, 12)
+    ),
+    used AS (
+        SELECT d.customer_id,
+               COUNT(DISTINCT CASE WHEN e.event_ts < TIMESTAMP '2026-04-01' THEN e.user_id END) AS q1_users,
+               COUNT(DISTINCT CASE WHEN e.event_ts >= TIMESTAMP '2026-04-01' THEN e.user_id END) AS q2_users
+        FROM deployments AS d
+        JOIN usage_events AS e ON e.deployment_id = d.deployment_id
+        WHERE e.event_ts >= TIMESTAMP '2026-01-01' AND e.event_ts < TIMESTAMP '2026-07-01'
+        GROUP BY d.customer_id
+    ),
+    trend AS (
+        SELECT r.customer_id, r.renewal_date,
+               COALESCE(u.q1_users, 0) AS q1_users, COALESCE(u.q2_users, 0) AS q2_users
+        FROM renewing AS r
+        LEFT JOIN used AS u ON u.customer_id = r.customer_id
+    ),
+    clean AS (
+        SELECT DISTINCT customer_id, invoice_date, amount_usd, status
+        FROM invoices
+        WHERE status <> 'void'
+    ),
+    money AS (
+        SELECT customer_id,
+               SUM(CASE WHEN invoice_date >= DATE '2025-07-01' THEN amount_usd ELSE 0 END) AS billed_12m,
+               SUM(CASE WHEN status = 'open' AND invoice_date < DATE '2026-06-01' THEN amount_usd ELSE 0 END) AS overdue
+        FROM clean
+        GROUP BY customer_id
+    ),
+    live AS (
+        SELECT DISTINCT customer_id FROM deployments WHERE status = 'live' AND environment = 'prod'
+    ),
+    urgent AS (
+        SELECT customer_id
+        FROM tickets
+        WHERE UPPER(TRIM(priority)) IN ('P1', 'P2')
+          AND opened_at >= TIMESTAMP '2026-04-01' AND opened_at < TIMESTAMP '2026-07-01'
+        GROUP BY customer_id
+        HAVING COUNT(*) >= 2
+    ),
+    scored AS (
+        SELECT t.customer_id, t.renewal_date, COALESCE(m.billed_12m, 0) AS billed_12m,
+               CASE WHEN l.customer_id IS NULL THEN 4 ELSE 0 END
+               + CASE WHEN t.q1_users + t.q2_users = 0 OR t.q2_users < 0.8 * t.q1_users THEN 3 ELSE 0 END
+               + CASE WHEN COALESCE(m.overdue, 0) > 0 THEN 2 ELSE 0 END
+               + CASE WHEN u.customer_id IS NOT NULL THEN 1 ELSE 0 END AS points
+        FROM trend AS t
+        LEFT JOIN money AS m ON m.customer_id = t.customer_id
+        LEFT JOIN live AS l ON l.customer_id = t.customer_id
+        LEFT JOIN urgent AS u ON u.customer_id = t.customer_id
+    )
+    SELECT ROW_NUMBER() OVER (ORDER BY points DESC, billed_12m DESC, customer_id) AS place,
+           customer_id, renewal_date, points, billed_12m
+    FROM scored
+    WHERE points >= 2
+    ORDER BY place
+tags:
+- capstone
+- cte
+- score
+- ranking

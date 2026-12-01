@@ -1,0 +1,81 @@
+id: sql-061
+track: sql
+topic: windows/time-to-nth
+difficulty: hard
+title: How long until it caught on?
+prompt: |
+  A deployment has caught on once 5 different users have been active on it. Look at production
+  deployments that went live on or after January 1, 2025, and count only events from the go-live
+  date onwards (earlier ones are testing).
+
+  For each product, return product, caught_on (how many got there), never (how many haven't) and
+  median_days (the median days from went_live_at to the date of the 5th user's first event, for
+  those that got there, rounded to 1 decimal). Row order doesn't matter.
+tables:
+- deployments
+- usage_events
+reference: |
+  WITH base AS (
+      SELECT deployment_id, product, went_live_at
+      FROM deployments
+      WHERE environment = 'prod' AND went_live_at >= DATE '2025-01-01'
+  ),
+  firsts AS (
+      SELECT b.deployment_id, e.user_id, MIN(CAST(e.event_ts AS DATE)) AS day
+      FROM base AS b
+      JOIN usage_events AS e ON e.deployment_id = b.deployment_id AND e.event_ts >= b.went_live_at
+      GROUP BY b.deployment_id, e.user_id
+  ),
+  numbered AS (
+      SELECT deployment_id, day,
+             ROW_NUMBER() OVER (PARTITION BY deployment_id ORDER BY day, user_id) AS n
+      FROM firsts
+  )
+  SELECT b.product, COUNT(h.deployment_id) AS caught_on,
+         COUNT(*) - COUNT(h.deployment_id) AS never,
+         ROUND(MEDIAN(h.day - b.went_live_at), 1) AS median_days
+  FROM base AS b
+  LEFT JOIN numbered AS h ON h.deployment_id = b.deployment_id AND h.n = 5
+  GROUP BY b.product
+order_matters: false
+hints:
+- Work on one deployment first. How would you find the date it hit the mark? Then ask what happens to
+  the ones that never did.
+- Number the rows per deployment in date order and keep the one at the mark, which gives a date per deployment.
+  LEFT JOIN that back to the full list of deployments, so the ones that never got there still count.
+- WITH base AS (___), firsts AS (SELECT deployment_id, user_id, MIN(___) AS day FROM ___ GROUP BY ___),
+  numbered AS (SELECT deployment_id, day, ROW_NUMBER() OVER (___) AS n FROM firsts) SELECT b.product,
+  COUNT(h.deployment_id), COUNT(*) - ___, ROUND(MEDIAN(___), 1) FROM base AS b LEFT JOIN numbered AS h
+  ON ___ AND h.n = 5 GROUP BY b.product
+variants:
+- id: sql-061-v1
+  prompt: |
+    A deployment is warmed up once it has had 40 events. Look at production deployments that went
+    live on or after January 1, 2025, and count only events from the go-live date onwards (earlier
+    ones are testing). Count raw rows, repeats included.
+
+    For each product, return product, warmed_up (how many got there), never (how many haven't) and
+    median_days (the median days from went_live_at to the date of the 40th event, for those that got
+    there, rounded to 1 decimal). Row order doesn't matter.
+  reference: |
+    WITH base AS (
+        SELECT deployment_id, product, went_live_at
+        FROM deployments
+        WHERE environment = 'prod' AND went_live_at >= DATE '2025-01-01'
+    ),
+    numbered AS (
+        SELECT b.deployment_id, CAST(e.event_ts AS DATE) AS day,
+               ROW_NUMBER() OVER (PARTITION BY b.deployment_id ORDER BY e.event_ts) AS n
+        FROM base AS b
+        JOIN usage_events AS e ON e.deployment_id = b.deployment_id AND e.event_ts >= b.went_live_at
+    )
+    SELECT b.product, COUNT(h.deployment_id) AS warmed_up,
+           COUNT(*) - COUNT(h.deployment_id) AS never,
+           ROUND(MEDIAN(h.day - b.went_live_at), 1) AS median_days
+    FROM base AS b
+    LEFT JOIN numbered AS h ON h.deployment_id = b.deployment_id AND h.n = 40
+    GROUP BY b.product
+tags:
+- row-number
+- left-join
+- median

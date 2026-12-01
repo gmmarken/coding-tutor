@@ -1,0 +1,82 @@
+id: sql-057
+track: sql
+topic: windows/sessions
+difficulty: hard
+title: Spells of activity
+prompt: |
+  Split each deployment's usage into spells. Going by the calendar date of event_ts, a new spell
+  starts whenever more than 14 days have passed since the deployment's previous active date.
+
+  For each deployment with at least 3 spells, return deployment_id, spells, and
+  longest_spell_days (first to last date of its longest spell, counting both ends, so a one-day
+  spell is 1). Row order doesn't matter.
+tables:
+- usage_events
+reference: |
+  WITH days AS (
+      SELECT DISTINCT deployment_id, CAST(event_ts AS DATE) AS day FROM usage_events
+  ),
+  marked AS (
+      SELECT deployment_id, day,
+             CASE WHEN day - LAG(day) OVER (PARTITION BY deployment_id ORDER BY day) > 14
+                  THEN 1 ELSE 0 END AS starts
+      FROM days
+  ),
+  numbered AS (
+      SELECT deployment_id, day,
+             SUM(starts) OVER (PARTITION BY deployment_id ORDER BY day) AS spell
+      FROM marked
+  ),
+  spells AS (
+      SELECT deployment_id, spell, MAX(day) - MIN(day) + 1 AS length
+      FROM numbered
+      GROUP BY deployment_id, spell
+  )
+  SELECT deployment_id, COUNT(*) AS spells, MAX(length) AS longest_spell_days
+  FROM spells
+  GROUP BY deployment_id
+  HAVING COUNT(*) >= 3
+order_matters: false
+hints:
+- For one deployment's dates in order, how would you know that a date starts a new spell? Then how could
+  every date in a spell end up with the same label?
+- Three layers. Flag the dates that start a spell by comparing each with the one before it, turn the flags
+  into a spell number with a running sum, then group by that number.
+- WITH days AS (___ distinct dates), marked AS (SELECT ___, CASE WHEN day - LAG(day) OVER (___) > ___
+  THEN 1 ELSE 0 END AS starts FROM days), numbered AS (SELECT ___, SUM(starts) OVER (___) AS spell FROM
+  marked), spells AS (SELECT ___, MAX(day) - MIN(day) + 1 AS length FROM numbered GROUP BY ___) SELECT
+  ___ FROM spells GROUP BY ___ HAVING ___
+variants:
+- id: sql-057-v1
+  prompt: |
+    Split each customer's tickets into bursts. Going by the calendar date of opened_at, a new burst
+    starts whenever more than 60 days have passed since the customer's previous ticket.
+
+    For each customer with at least 2 bursts, return customer_id, bursts, and most_tickets (the
+    number of tickets in their biggest burst). Row order doesn't matter.
+  reference: |
+    WITH marked AS (
+        SELECT customer_id, ticket_id, CAST(opened_at AS DATE) AS day,
+               CASE WHEN CAST(opened_at AS DATE) - LAG(CAST(opened_at AS DATE))
+                         OVER (PARTITION BY customer_id ORDER BY opened_at, ticket_id) > 60
+                    THEN 1 ELSE 0 END AS starts
+        FROM tickets
+    ),
+    numbered AS (
+        SELECT customer_id,
+               SUM(starts) OVER (PARTITION BY customer_id ORDER BY day, ticket_id) AS burst
+        FROM marked
+    ),
+    bursts AS (
+        SELECT customer_id, burst, COUNT(*) AS n FROM numbered GROUP BY customer_id, burst
+    )
+    SELECT customer_id, COUNT(*) AS bursts, MAX(n) AS most_tickets
+    FROM bursts
+    GROUP BY customer_id
+    HAVING COUNT(*) >= 2
+  tables:
+  - tickets
+tags:
+- lag
+- running-sum
+- sessionize

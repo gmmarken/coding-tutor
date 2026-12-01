@@ -262,10 +262,10 @@ def test_project_steps_pass_like_guided_problems():
 
 @pytest.mark.parametrize("change, message", [
     ({"brief": None}, "needs a brief"),
-    ({"lesson": "e-sql-ctes"}, "only project steps"),
+    ({"lesson": "e-sql-ctes"}, "only its own steps"),
     ({"track": "sql"}, "is a python problem"),
     ({"project": None, "guided": ["sql-051"]}, "track must be one of"),
-    ({"project": None, "guided": ["sql-051"], "track": "sql"}, "only a project has a brief"),
+    ({"project": None, "guided": ["sql-051"], "track": "sql"}, "only a project or capstone has a brief"),
 ])
 def test_bad_projects_are_rejected(tmp_path, change, message):
     unit = {"id": "p", "name": "P", "track": "mixed", "brief": "B", "project": ["sql-051", "py-033"], **change}

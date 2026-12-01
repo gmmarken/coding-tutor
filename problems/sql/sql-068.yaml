@@ -1,0 +1,87 @@
+id: sql-068
+track: sql
+topic: capstone/broken-feed
+difficulty: hard
+title: 'Broken feed 1: the audit'
+prompt: |
+  The Atlas team says its usage numbers look wrong. Audit every usage event from Atlas
+  deployments, cleaning as you go, and return one row per check:
+
+  - 'exact repeats': rows to drop because an identical row (every column) is already there
+  - 're-sent': of what's left, rows to drop because the same event (same deployment_id, user_id,
+    event_type, event_ts and duration_sec) is already there under another event_id
+  - 'before go-live': of what's left after both, events before the deployment's went_live_at date
+  - 'missing duration': of what's left after both, events with no duration_sec
+
+  Return check_name and n. Row order doesn't matter.
+tables:
+- deployments
+- usage_events
+reference: |
+  WITH feed AS (
+      SELECT e.event_id, e.deployment_id, e.user_id, e.event_type, e.event_ts, e.duration_sec, d.went_live_at
+      FROM usage_events AS e
+      JOIN deployments AS d ON d.deployment_id = e.deployment_id
+      WHERE d.product = 'Atlas'
+  ),
+  no_repeats AS (
+      SELECT DISTINCT * FROM feed
+  ),
+  clean AS (
+      SELECT DISTINCT deployment_id, user_id, event_type, event_ts, duration_sec, went_live_at FROM no_repeats
+  )
+  SELECT 'exact repeats' AS check_name,
+         (SELECT COUNT(*) FROM feed) - (SELECT COUNT(*) FROM no_repeats) AS n
+  UNION ALL
+  SELECT 're-sent', (SELECT COUNT(*) FROM no_repeats) - (SELECT COUNT(*) FROM clean)
+  UNION ALL
+  SELECT 'before go-live', COUNT(*) FROM clean WHERE event_ts < went_live_at
+  UNION ALL
+  SELECT 'missing duration', COUNT(*) FROM clean WHERE duration_sec IS NULL
+order_matters: false
+hints:
+- The checks run in order, each on what the one before left behind. How many different versions of the
+  event list do you need?
+- 'Three CTEs: the product''s raw events, those with exact repeats gone (SELECT DISTINCT), then those
+  with re-sent ones gone (DISTINCT without event_id). The first two checks are differences between counts;
+  the others filter the last CTE.'
+- WITH feed AS (___), no_repeats AS (SELECT DISTINCT ___ FROM feed), clean AS (SELECT DISTINCT ___ FROM
+  no_repeats) SELECT 'exact repeats', (SELECT COUNT(*) FROM feed) - ___ UNION ALL SELECT ___
+variants:
+- id: sql-068-v1
+  prompt: |
+    The Beacon team says its usage numbers look wrong. Audit every usage event from Beacon
+    deployments, cleaning as you go, and return one row per check:
+
+    - 'exact repeats': rows to drop because an identical row (every column) is already there
+    - 're-sent': of what's left, rows to drop because the same event (same deployment_id, user_id,
+      event_type, event_ts and duration_sec) is already there under another event_id
+    - 'before go-live': of what's left after both, events before the deployment's went_live_at date
+    - 'missing duration': of what's left after both, events with no duration_sec
+
+    Return check_name and n. Row order doesn't matter.
+  reference: |
+    WITH feed AS (
+        SELECT e.event_id, e.deployment_id, e.user_id, e.event_type, e.event_ts, e.duration_sec, d.went_live_at
+        FROM usage_events AS e
+        JOIN deployments AS d ON d.deployment_id = e.deployment_id
+        WHERE d.product = 'Beacon'
+    ),
+    no_repeats AS (
+        SELECT DISTINCT * FROM feed
+    ),
+    clean AS (
+        SELECT DISTINCT deployment_id, user_id, event_type, event_ts, duration_sec, went_live_at FROM no_repeats
+    )
+    SELECT 'exact repeats' AS check_name,
+           (SELECT COUNT(*) FROM feed) - (SELECT COUNT(*) FROM no_repeats) AS n
+    UNION ALL
+    SELECT 're-sent', (SELECT COUNT(*) FROM no_repeats) - (SELECT COUNT(*) FROM clean)
+    UNION ALL
+    SELECT 'before go-live', COUNT(*) FROM clean WHERE event_ts < went_live_at
+    UNION ALL
+    SELECT 'missing duration', COUNT(*) FROM clean WHERE duration_sec IS NULL
+tags:
+- capstone
+- data-quality
+- dedup

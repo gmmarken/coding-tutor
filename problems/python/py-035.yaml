@@ -1,0 +1,288 @@
+id: py-035
+track: python
+topic: fundamentals/event-stream
+difficulty: hard
+title: Replay a webhook stream
+prompt: |
+  A billing system sends webhooks. They can arrive twice and out of order. Write
+  `final_seats(events)` that returns each account's seat count once every event has been applied.
+
+  Each event is a dict with "id", "account", "seq", "type" and "seats". Rules:
+
+  - The same id can arrive more than once. Apply it once.
+  - Apply an account's events in order of "seq", whatever order they arrived in.
+  - "set" makes the seat count equal to "seats", "add" adds "seats" (it can be negative), and
+    "cancel" makes it 0.
+  - After a cancel, ignore "add" until the next "set".
+  - A count never goes below 0. An account starts at 0.
+
+  Return a dict of account to seats, with every account that had an event.
+function: final_seats
+starter: |
+  def final_seats(events):
+      ...
+solution: |
+  def final_seats(events):
+      unique = {e["id"]: e for e in events}
+      seats, cancelled = {}, set()
+      for e in sorted(unique.values(), key=lambda e: e["seq"]):
+          acct = e["account"]
+          seats.setdefault(acct, 0)
+          if e["type"] == "set":
+              seats[acct] = max(0, e["seats"])
+              cancelled.discard(acct)
+          elif e["type"] == "cancel":
+              seats[acct] = 0
+              cancelled.add(acct)
+          elif acct not in cancelled:
+              seats[acct] = max(0, seats[acct] + e["seats"])
+      return seats
+tests:
+- args:
+  - - id: a1
+      account: acme
+      seq: 1
+      type: set
+      seats: 10
+    - id: a2
+      account: acme
+      seq: 2
+      type: add
+      seats: 5
+    - id: a2
+      account: acme
+      seq: 2
+      type: add
+      seats: 5
+  expected:
+    acme: 15
+- args:
+  - - id: b2
+      account: beta
+      seq: 2
+      type: add
+      seats: 3
+    - id: b1
+      account: beta
+      seq: 1
+      type: set
+      seats: 20
+  expected:
+    beta: 23
+- args:
+  - - id: c1
+      account: cobalt
+      seq: 1
+      type: set
+      seats: 8
+    - id: c2
+      account: cobalt
+      seq: 2
+      type: cancel
+      seats: 0
+    - id: c3
+      account: cobalt
+      seq: 3
+      type: add
+      seats: 4
+  expected:
+    cobalt: 0
+- args:
+  - - id: c1
+      account: cobalt
+      seq: 1
+      type: set
+      seats: 8
+    - id: c2
+      account: cobalt
+      seq: 2
+      type: cancel
+      seats: 0
+    - id: c3
+      account: cobalt
+      seq: 3
+      type: add
+      seats: 4
+    - id: c4
+      account: cobalt
+      seq: 4
+      type: set
+      seats: 6
+    - id: c5
+      account: cobalt
+      seq: 5
+      type: add
+      seats: 1
+  expected:
+    cobalt: 7
+- args:
+  - - id: d1
+      account: delta
+      seq: 1
+      type: add
+      seats: 5
+    - id: d2
+      account: delta
+      seq: 2
+      type: add
+      seats: -9
+    - id: d3
+      account: delta
+      seq: 3
+      type: add
+      seats: 2
+  expected:
+    delta: 2
+- args:
+  - - id: x1
+      account: x
+      seq: 10
+      type: set
+      seats: 4
+    - id: y1
+      account: y
+      seq: 9
+      type: set
+      seats: 7
+    - id: x0
+      account: x
+      seq: 2
+      type: set
+      seats: 1
+  expected:
+    x: 4
+    y: 7
+- args:
+  - []
+  expected: {}
+hints:
+- 'Two things have to be right before you apply anything: which events, and in what order. What has to
+  be remembered about an account besides its seat count?'
+- 'Drop repeats with a dict keyed by id, sort by seq, then loop once. Keep a set of cancelled accounts:
+  cancel adds to it, set removes from it, and add checks it.'
+- |
+  def final_seats(events):
+      unique = {e["id"]: e for e in events}
+      seats, cancelled = {}, set()
+      for e in sorted(unique.values(), key=___):
+          ...
+      return seats
+variants:
+- id: py-035-v1
+  prompt: |
+    An API allows each client at most `limit` requests in any `window` seconds. Write
+    `allowed(requests, limit, window)` that decides each request.
+
+    `requests` is a list of [second, client] in time order. A request at second t is allowed if
+    fewer than `limit` of that client's ALLOWED requests happened after t - window (one at exactly
+    t - window no longer counts). A refused request doesn't use up any of the limit.
+
+    Return a list of True or False, one per request. Don't rescan the whole history for every
+    request.
+  function: allowed
+  starter: |
+    from collections import deque
+
+    def allowed(requests, limit, window):
+        ...
+  solution: |
+    from collections import deque
+
+    def allowed(requests, limit, window):
+        recent, out = {}, []
+        for t, client in requests:
+            q = recent.setdefault(client, deque())
+            while q and q[0] <= t - window:
+                q.popleft()
+            ok = len(q) < limit
+            if ok:
+                q.append(t)
+            out.append(ok)
+        return out
+  tests:
+  - args:
+    - - - 0
+        - a
+      - - 1
+        - a
+      - - 2
+        - a
+      - - 3
+        - b
+    - 2
+    - 10
+    expected:
+    - true
+    - true
+    - false
+    - true
+  - args:
+    - - - 0
+        - a
+      - - 5
+        - a
+      - - 10
+        - a
+    - 2
+    - 10
+    expected:
+    - true
+    - true
+    - true
+  - args:
+    - - - 0
+        - a
+      - - 1
+        - a
+      - - 2
+        - a
+      - - 3
+        - a
+      - - 10
+        - a
+      - - 11
+        - a
+      - - 12
+        - a
+    - 2
+    - 10
+    expected:
+    - true
+    - true
+    - false
+    - false
+    - true
+    - true
+    - false
+  - args:
+    - - - 0
+        - a
+      - - 0
+        - a
+      - - 0
+        - a
+    - 2
+    - 5
+    expected:
+    - true
+    - true
+    - false
+  - args:
+    - []
+    - 3
+    - 5
+    expected: []
+  - args:
+    - - - 1
+        - a
+      - - 2
+        - a
+    - 0
+    - 5
+    expected:
+    - false
+    - false
+tags:
+- idempotency
+- ordering
+- state

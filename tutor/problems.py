@@ -32,6 +32,11 @@ DIFFICULTIES = ("easy", "medium", "hard")
 HINT_LEVELS = ("nudge", "concept", "skeleton")
 
 
+def target_seconds(difficulty: str) -> int:
+    """The time target for a clean solve: 5 minutes, or 10 for a hard problem."""
+    return 600 if difficulty == "hard" else 300
+
+
 class ProblemError(ValueError):
     """A problem file is malformed. The message starts with the file path."""
 

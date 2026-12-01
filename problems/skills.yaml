@@ -1,15 +1,14 @@
 # The skill map: every problem belongs to exactly one skill.
 #
-# Skills are listed in teaching order. The Today session introduces new skills in this
-# order, interleaving tracks, and only once each skill's `requires` are at least at
-# level 2 (their first difficulty rung passed). See tutor/skills.py for the level rules.
+# Skills are listed in teaching order, and `requires` names the skills each one builds on.
+# See tutor/skills.py for the level rules, and tutor/ramp.py for what the Test stage gives you.
 #
 # "SQL joins, the basics" is easy-only on purpose: its medium and hard rungs are
 # "SQL joins, advanced", which starts at medium right after it.
 
 #
-# `path_only: true` marks the Foundation checks and project steps. They belong to the path, so the
-# mixed session never introduces them and they don't have levels of their own. A missed one
+# `path_only: true` marks the Foundation checks, project steps and capstone steps. They belong to the path, so the
+# mixed session and mocks never pick them and they don't have levels of their own. A missed one
 # still comes back for review.
 
 skills:
@@ -26,21 +25,21 @@ skills:
     problems: [py-021, py-022, py-023, py-024, py-025, py-026, py-027, py-028]
 
   - id: sql-projects
-    name: SQL project steps
+    name: SQL project and capstone steps
     track: sql
     path_only: true
-    problems: [sql-051, sql-052, sql-053, sql-054, sql-055, sql-056]
+    problems: [sql-051, sql-052, sql-053, sql-054, sql-055, sql-056, sql-064, sql-065, sql-066, sql-067, sql-068, sql-069]
 
   - id: py-projects
-    name: Python project steps
+    name: Python project and capstone steps
     track: python
     path_only: true
-    problems: [py-033, py-034]
+    problems: [py-033, py-034, py-040, py-041]
 
   - id: py-fundamentals
     name: Python fundamentals
     track: python
-    problems: [py-001, py-002, py-003, py-004, py-005, py-006, py-031, py-016, py-017]
+    problems: [py-001, py-002, py-003, py-004, py-005, py-006, py-031, py-016, py-017, py-035]
 
   - id: sql-joins-basics
     name: SQL joins, the basics
@@ -55,7 +54,7 @@ skills:
   - id: sql-aggregates
     name: SQL grouping and aggregates
     track: sql
-    problems: [sql-002, sql-005, sql-006, sql-019, sql-018, sql-021, sql-035]
+    problems: [sql-002, sql-005, sql-006, sql-019, sql-018, sql-021, sql-035, sql-063]
 
   - id: c-explaining
     name: Explaining SQL to a client
@@ -66,13 +65,13 @@ skills:
   - id: py-pandas
     name: pandas
     track: python
-    problems: [py-007, py-029, py-030, py-008, py-009, py-010, py-011, py-018]
+    problems: [py-007, py-029, py-030, py-008, py-009, py-010, py-011, py-018, py-036]
     requires: [py-fundamentals]
 
   - id: sql-joins-advanced
     name: SQL joins, advanced
     track: sql
-    problems: [sql-016, sql-015, sql-029, sql-020, sql-050, sql-036]
+    problems: [sql-016, sql-015, sql-029, sql-020, sql-050, sql-036, sql-059]
     requires: [sql-joins-basics]
 
   - id: c-llm
@@ -83,19 +82,19 @@ skills:
   - id: sql-dates
     name: SQL dates
     track: sql
-    problems: [sql-027, sql-007, sql-008, sql-026]
+    problems: [sql-027, sql-007, sql-008, sql-026, sql-058, sql-060]
     requires: [sql-aggregates]
 
   - id: py-debugging
     name: Reading and fixing code
     track: python
-    problems: [py-014, py-015, py-019]
+    problems: [py-014, py-015, py-019, py-037]
     requires: [py-fundamentals]
 
   - id: sql-windows
     name: SQL window functions
     track: sql
-    problems: [sql-031, sql-032, sql-009, sql-010, sql-011, sql-012, sql-022, sql-023, sql-024, sql-025, sql-033]
+    problems: [sql-031, sql-032, sql-009, sql-010, sql-011, sql-012, sql-022, sql-023, sql-024, sql-025, sql-033, sql-057, sql-061]
     requires: [sql-aggregates]
 
   - id: c-safety
@@ -107,13 +106,13 @@ skills:
   - id: py-dsa
     name: Easy algorithms
     track: python
-    problems: [py-012, py-032, py-013, py-020]
+    problems: [py-012, py-032, py-013, py-020, py-038, py-039]
     requires: [py-fundamentals]
 
   - id: sql-dedup-ctes
     name: SQL dedup, CTEs and client questions
     track: sql
-    problems: [sql-034, sql-048, sql-049, sql-013, sql-028, sql-014, sql-030]
+    problems: [sql-034, sql-048, sql-049, sql-013, sql-028, sql-014, sql-030, sql-062]
     requires: [sql-windows]
 
   - id: c-cost

@@ -220,7 +220,7 @@ def test_foundation_checks_catch_the_naive_answer(practice_db, pid, vid, code):
 
 
 def test_no_hard_problems_before_the_test_stage():
-    assert not [x.ref for u in UNITS for x in u.problem_steps if BY_ID[x.ref].difficulty == "hard"]
+    assert not [x.ref for u in F + E for x in u.problem_steps if BY_ID[x.ref].difficulty == "hard"]
 
 
 def test_both_tracks_in_both_stages():
