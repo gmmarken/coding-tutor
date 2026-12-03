@@ -1,0 +1,75 @@
+id: sql-073
+track: sql
+topic: unfamiliar/docs
+difficulty: medium
+title: Tool calls by status, side by side
+prompt: |
+  This one uses syntax you may not have seen. Read the docs card, then use **PIVOT** in your answer.
+
+  The agent team wants one row per tool, with how many calls ended 'error' and how many ended 'ok'
+  side by side. Leave out 'retried' rows (the failed first try of a call that was made again), and
+  note that the log shipper sometimes sends exactly the same row twice: count each call once.
+
+  Return tool, error and ok, in that order. Row order doesn't matter.
+tables:
+- agent_actions
+reference: |
+  PIVOT (SELECT DISTINCT * FROM agent_actions WHERE status <> 'retried')
+  ON status IN ('error', 'ok')
+  USING count(*)
+  GROUP BY tool
+order_matters: false
+docs: |
+  **PIVOT** (DuckDB)
+
+  `PIVOT` turns the distinct values of one column into columns of their own, and fills them with an
+  aggregate. It's a statement of its own, not a clause of SELECT.
+
+  ```
+  PIVOT <table or (subquery)>
+  ON <column whose values become columns> IN (<value>, <value>, ...)
+  USING <aggregate>
+  GROUP BY <columns that stay as rows>
+  ```
+
+  Example, on a made-up `orders(shop, status)` table, one row per shop with a count for each status:
+
+  ```
+  PIVOT orders
+  ON status IN ('new', 'shipped')
+  USING count(*)
+  GROUP BY shop
+  ```
+
+  The new columns come out in the order of the `IN` list, named after the values. Without `IN`,
+  DuckDB looks the values up for you, but that's a second query, which this sandbox doesn't run, so
+  list them. To pivot something you filtered or calculated, put it in a subquery in parentheses.
+requires:
+- name: PIVOT
+  pattern: \bpivot\b
+hints:
+- 'Without the docs you''d write one COUNT with a CASE per status. What does PIVOT need from you instead:
+  which column''s values become columns, what fills them, what stays as rows?'
+- 'The filtering and de-duplicating happen before the pivot, so they go in a subquery: drop the retried
+  rows and remove exact repeats. Then pivot on status, counting, grouped by tool.'
+- PIVOT (SELECT DISTINCT * FROM agent_actions WHERE ___) ON ___ IN (___) USING count(*) GROUP BY ___
+variants:
+- id: sql-073-v1
+  prompt: |
+    This one uses syntax you may not have seen. Read the docs card, then use **PIVOT** in your answer.
+
+    The support team wants one row per channel (cleaned to lower case with no stray spaces) with how
+    many finished conversations ended in each outcome. Leave out open conversations (outcome NULL).
+
+    Return channel, abandoned, escalated and resolved, in that order. Row order doesn't matter.
+  reference: |
+    PIVOT (SELECT LOWER(TRIM(channel)) AS channel, outcome FROM conversations WHERE outcome IS NOT NULL)
+    ON outcome IN ('abandoned', 'escalated', 'resolved')
+    USING count(*)
+    GROUP BY channel
+  tables:
+  - conversations
+tags:
+- docs
+- pivot
+- new-schema

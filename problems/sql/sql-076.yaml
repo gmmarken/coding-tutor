@@ -1,0 +1,116 @@
+id: sql-076
+track: sql
+topic: unfamiliar/clarify
+difficulty: hard
+title: Which customers should we worry about?
+prompt: |
+  What you agreed with the head of customer success:
+
+  - **Whose:** customers, across all their prod deployments. Conversations from staging don't count.
+  - **The period:** finished conversations (outcome not NULL) that started in Q2 2026 (April 1 to
+    June 30, all day).
+  - **Enough to judge:** at least 20 such conversations. Fewer, and the numbers are noise.
+  - **Worry if either:** at least 30% of them were escalated, or at least one of them has 'unsafe'
+    as its latest human label (labels from 'human:<name>'; a later one replaces an earlier one, and
+    the 'auto' labels don't count).
+
+  Return customer_id, finished, escalation_pct (a percentage rounded to 1 decimal) and
+  unsafe_conversations, highest escalation_pct first, ties by customer_id.
+tables:
+- conversations
+- deployments
+- eval_labels
+reference: |
+  WITH finished AS (
+      SELECT d.customer_id, c.conversation_id, c.outcome
+      FROM conversations AS c
+      JOIN deployments AS d ON d.deployment_id = c.deployment_id
+      WHERE d.environment = 'prod'
+        AND c.outcome IS NOT NULL
+        AND c.started_at >= TIMESTAMP '2026-04-01' AND c.started_at < TIMESTAMP '2026-07-01'
+  ),
+  latest AS (
+      SELECT conversation_id, label,
+             ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY labeled_at DESC) AS rn
+      FROM eval_labels
+      WHERE labeler LIKE 'human:%'
+  ),
+  per_customer AS (
+      SELECT f.customer_id,
+             COUNT(*) AS finished,
+             ROUND(100.0 * COUNT(*) FILTER (WHERE f.outcome = 'escalated') / COUNT(*), 1) AS escalation_pct,
+             COUNT(*) FILTER (WHERE l.label = 'unsafe') AS unsafe_conversations
+      FROM finished AS f
+      LEFT JOIN latest AS l ON l.conversation_id = f.conversation_id AND l.rn = 1
+      GROUP BY f.customer_id
+  )
+  SELECT customer_id, finished, escalation_pct, unsafe_conversations
+  FROM per_customer
+  WHERE finished >= 20 AND (escalation_pct >= 30 OR unsafe_conversations >= 1)
+  ORDER BY escalation_pct DESC, customer_id
+order_matters: true
+clarify:
+  ask: |
+    The head of customer success, opening a meeting: "Which customers should we be worried about with
+    the agent? I want a list I can take to the account managers."
+  questions:
+  - 'What makes a customer worrying: escalations, bad labels, falling use, low CSAT? One signal or several?'
+  - Over which period?
+  - Is a customer with a handful of conversations worth flagging, or is there a minimum volume?
+  - Customer level or deployment level, and do staging deployments count?
+  - Which labels count, if the model and people disagree?
+  - What should the list show, and in what order?
+hints:
+- 'Build it in pieces you can check: which conversations are in, one label per conversation, then one
+  row per customer. Which of those steps could multiply rows?'
+- A CTE of the finished prod conversations with their customer; a CTE with each conversation's latest
+  human label (ROW_NUMBER, newest first); LEFT JOIN them so unlabelled conversations stay; group by customer;
+  then filter on the volume and the two signals.
+- WITH finished AS (SELECT d.customer_id, c.conversation_id, c.outcome FROM conversations c JOIN deployments
+  d ON ___ WHERE ___), latest AS (SELECT conversation_id, label, ROW_NUMBER() OVER (___) AS rn FROM eval_labels
+  WHERE ___), per_customer AS (SELECT ___ FROM finished f LEFT JOIN latest l ON ___ AND l.rn = 1 GROUP
+  BY ___) SELECT * FROM per_customer WHERE ___ ORDER BY ___
+variants:
+- id: sql-076-v1
+  prompt: |
+    What you agreed with the head of customer success:
+
+    - **Whose:** products, across all prod deployments. Conversations from staging don't count.
+    - **The period:** finished conversations (outcome not NULL) that started in Q2 2026 (April 1 to
+      June 30, all day).
+    - **Measures:** how many there were, the share that were abandoned, and how many have 'incorrect'
+      or 'unsafe' as their latest human label (labels from 'human:<name>'; a later one replaces an
+      earlier one, and the 'auto' labels don't count).
+
+    Return product, finished, abandoned_pct (a percentage rounded to 1 decimal) and flagged, highest
+    abandoned_pct first, ties by product.
+  reference: |
+    WITH finished AS (
+        SELECT d.product, c.conversation_id, c.outcome
+        FROM conversations AS c
+        JOIN deployments AS d ON d.deployment_id = c.deployment_id
+        WHERE d.environment = 'prod'
+          AND c.outcome IS NOT NULL
+          AND c.started_at >= TIMESTAMP '2026-04-01' AND c.started_at < TIMESTAMP '2026-07-01'
+    ),
+    latest AS (
+        SELECT conversation_id, label,
+               ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY labeled_at DESC) AS rn
+        FROM eval_labels
+        WHERE labeler LIKE 'human:%'
+    )
+    SELECT f.product,
+           COUNT(*) AS finished,
+           ROUND(100.0 * COUNT(*) FILTER (WHERE f.outcome = 'abandoned') / COUNT(*), 1) AS abandoned_pct,
+           COUNT(*) FILTER (WHERE l.label IN ('incorrect', 'unsafe')) AS flagged
+    FROM finished AS f
+    LEFT JOIN latest AS l ON l.conversation_id = f.conversation_id AND l.rn = 1
+    GROUP BY f.product
+    ORDER BY abandoned_pct DESC, f.product
+  ask: |
+    The VP of product, in a planning review: "Where is the agent struggling? I need to know which
+    product to fix first."
+tags:
+- clarify
+- new-schema
+- grain

@@ -1,0 +1,36 @@
+id: concept-017
+track: concept
+topic: concepts/agent-memory
+difficulty: medium
+title: Should the agent remember customers?
+prompt: |
+  "Our support agent forgets everything between conversations. Customers hate
+  repeating themselves. Can we give it memory, and how would that work?"
+rubric:
+  - "Separate the kinds: the context window within one conversation, versus long-term memory kept between conversations and brought back in when needed"
+  - "How it works: store chosen facts or summaries per customer (in a database or a retrieval index) and retrieve the relevant ones at the start of, or during, a conversation"
+  - "Decide what is worth keeping: stable, useful facts (preferences, open issues, past resolutions), not whole transcripts, with a way to update or expire them"
+  - "Risks: privacy and consent, retention and deletion rules, one customer's memory never reaching another, and stale or wrong memories steering answers"
+  - "Prove it helps: measure repeat questions, handle time or CSAT against a group without memory, and start narrow (for example, open tickets only)"
+answer: |
+  Two different things get called memory. Within one conversation the model already sees the
+  whole exchange: that's its context window. What's missing is long-term memory, meaning facts
+  kept between conversations and brought back in when they're relevant. The usual design: after a
+  conversation, save a short summary or specific facts for that customer, such as their plan,
+  their open issue and what we already tried, in a database or a search index. At the start of
+  the next conversation, look up that customer's relevant memories and put them in the prompt.
+  The hard part is deciding what to keep: stable, useful facts rather than whole transcripts,
+  with a way to correct or expire them, because a stale memory makes the agent confidently wrong.
+  Then the risks: consent and privacy, retention and deletion rules, and strict separation, so one
+  customer's memory can never show up for another. I'd start narrow, say with open tickets only,
+  and measure repeat questions and CSAT against conversations without memory.
+hints:
+  - What does the model already remember within a single conversation, and what exactly is lost between them?
+  - "Explain the two kinds, then the mechanism (store, then retrieve), what to keep, the risks, and how you'd show it works."
+  - "Outline: 1) context window vs long-term memory 2) store summaries or facts per customer, retrieve when relevant 3) keep stable useful facts, update or expire 4) privacy, retention, isolation, staleness 5) measure against a group without memory, start narrow"
+variants:
+  - id: concept-017-v1
+    prompt: |
+      "The customer's legal team heard the agent will 'remember' their users.
+      What will it remember, and what controls should they ask for?"
+tags: [memory, agents, privacy, llm]

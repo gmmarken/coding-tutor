@@ -1,0 +1,91 @@
+id: sql-078
+track: sql
+topic: unfamiliar/review
+difficulty: hard
+title: 'Review: the daily error rate'
+prompt: |
+  A teammate asked an AI assistant for this, and the query it wrote is in the editor. It runs. Before it goes in the deck, check it against the request and fix whatever is wrong.
+
+  The request: "For each day in June 2026 (by the date the conversation started), how many
+  conversations there were, how many had at least one tool call whose status is 'error', and that
+  share as a percentage rounded to 1 decimal. A 'retried' row is a call that failed and was made
+  again, so it isn't an error. Every conversation counts, open or not."
+
+  Return day, conversations, with_error and error_pct. Row order doesn't matter.
+tables:
+- conversations
+- agent_actions
+reference: |
+  WITH errs AS (
+      SELECT DISTINCT conversation_id
+      FROM agent_actions
+      WHERE status = 'error'
+  )
+  SELECT CAST(c.started_at AS DATE) AS day,
+         COUNT(*) AS conversations,
+         COUNT(e.conversation_id) AS with_error,
+         ROUND(100.0 * COUNT(e.conversation_id) / COUNT(*), 1) AS error_pct
+  FROM conversations AS c
+  LEFT JOIN errs AS e ON e.conversation_id = c.conversation_id
+  WHERE c.started_at >= TIMESTAMP '2026-06-01' AND c.started_at < TIMESTAMP '2026-07-01'
+  GROUP BY 1
+order_matters: false
+starter: |
+  SELECT CAST(c.started_at AS DATE) AS day,
+         COUNT(*) AS conversations,
+         COUNT(a.action_id) AS with_error,
+         ROUND(100.0 * COUNT(a.action_id) / COUNT(*), 1) AS error_pct
+  FROM conversations AS c
+  LEFT JOIN agent_actions AS a
+    ON a.conversation_id = c.conversation_id AND a.status IN ('error', 'retried')
+  WHERE c.started_at BETWEEN '2026-06-01' AND '2026-06-30'
+  GROUP BY 1
+hints:
+- 'There''s more than one thing wrong. Check each line against the request: the statuses, what one row
+  stands for after the join, and the date range on a timestamp column.'
+- 'Reduce the errors to one row per conversation before joining (so nothing multiplies), keep only ''error'',
+  and use a half-open range: BETWEEN with a date stops at midnight at the start of June 30.'
+- WITH errs AS (SELECT DISTINCT conversation_id FROM agent_actions WHERE ___) SELECT CAST(c.started_at
+  AS DATE), COUNT(*), COUNT(e.conversation_id), ___ FROM conversations c LEFT JOIN errs e ON ___ WHERE
+  c.started_at >= ___ AND c.started_at < ___ GROUP BY 1
+variants:
+- id: sql-078-v1
+  prompt: |
+    A teammate asked an AI assistant for this, and the query it wrote is in the editor. It runs. Before it goes in the deck, check it against the request and fix whatever is wrong.
+
+    The request: "Some conversations were labelled by both the grading model ('auto') and a person
+    ('human:<name>'). For those, compare the auto label with the latest human label. For each month
+    (by when the conversation ended, as the first day of that month), how many conversations were
+    compared and in how many the two disagree."
+
+    Return month, compared and disagree. Row order doesn't matter.
+  reference: |
+    WITH latest AS (
+        SELECT conversation_id, label,
+               ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY labeled_at DESC) AS rn
+        FROM eval_labels
+        WHERE labeler LIKE 'human:%'
+    )
+    SELECT CAST(date_trunc('month', c.ended_at) AS DATE) AS month,
+           COUNT(*) AS compared,
+           COUNT(*) FILTER (WHERE a.label <> h.label) AS disagree
+    FROM conversations AS c
+    JOIN eval_labels AS a ON a.conversation_id = c.conversation_id AND a.labeler = 'auto'
+    JOIN latest AS h ON h.conversation_id = c.conversation_id AND h.rn = 1
+    GROUP BY 1
+  tables:
+  - conversations
+  - eval_labels
+  starter: |
+    SELECT CAST(date_trunc('month', c.ended_at) AS DATE) AS month,
+           COUNT(*) AS compared,
+           COUNT(*) FILTER (WHERE a.label <> h.label) AS disagree
+    FROM conversations AS c
+    JOIN eval_labels AS a ON a.conversation_id = c.conversation_id AND a.labeler = 'auto'
+    JOIN eval_labels AS h ON h.conversation_id = c.conversation_id AND h.labeler <> 'auto'
+    GROUP BY 1
+tags:
+- review
+- fan-out
+- dates
+- new-schema

@@ -181,7 +181,7 @@ def test_every_new_version_has_a_wrong_answer_test(pid):
 def test_topic_units_have_a_lesson_then_guided_then_independent():
     for u in TOPICS:
         assert [x.kind for x in u.steps][:2] == ["lesson", "guided"] and u.steps[-1].kind == "independent", u.id
-    assert len(TOPICS) == 18 and len(PROJECTS) == 2
+    assert len(TOPICS) == 21 and len(PROJECTS) == 2
 
 
 def test_a_guided_problem_is_never_harder_than_the_ones_after_it():

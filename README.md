@@ -1,7 +1,7 @@
 # coding-tutor
 
 A local practice app for live SQL, Python and spoken-concept interview rounds:
-69 SQL problems, 41 Python problems and 15 spoken concept prompts, each with a variant
+78 SQL problems, 41 Python problems and 17 spoken concept prompts, each with a variant
 for repeat drill, arranged as one path: Foundation, then Execution, then Test.
 **AI to learn, not AI to do:** the model can coach, but it never writes your answer
 and never decides whether you got it right. Grading is deterministic.
@@ -37,6 +37,9 @@ Each step builds on the one before it.
     two multi-step projects whose later steps build on your own earlier answers.
 16. ✅ **Test stage:** a five-level difficulty ramp for SQL and Python that drives the mixed session,
     timed mock rounds, two capstones and 12 more hard problems.
+17. ✅ **Unfamiliar ground:** new tables (an AI support agent's), a problem-solving lesson, vague requests
+    you clarify first, syntax learned from a docs card, AI-written SQL to fix, titles hidden in the
+    Test stage, and MCP and agent-memory concept prompts.
 
 Later: unfamiliar-dialect mode, grader and hint-leak evals, behavioral and case tracks.
 
@@ -79,13 +82,31 @@ and doesn't count against you. **New attempt** starts the problem over.
 | **Test** | practice only: the mixed session and mock rounds below | open-ended |
 | **Capstones** (in Test) | a brief, then four hard steps, no timer; any order | solved with no hints, no AI coach and no reveal |
 
+**Unfamiliar ground** (the last three Execution units, and harder versions in the Test stage) is
+practice for questions you haven't seen. The problems use three tables you haven't met
+(`conversations`, `agent_actions` and `eval_labels`, an AI support agent's logs), and come in
+three kinds:
+
+- **A vague request first.** You see only what the client said, write the questions you'd ask,
+  then see what was agreed and the questions a strong answer covers. Your questions are saved
+  with the attempt, but not graded.
+- **A docs card.** A short page on syntax you may not have seen (QUALIFY, PIVOT, ASOF JOIN). The
+  answer must use it: right rows the long way aren't accepted.
+- **Fix the AI's query.** The editor starts with a query an AI wrote for the request. It runs, and
+  it's wrong, sometimes in more than one way.
+
+The lesson for the first unit is a six-step routine for any new question: clarify, find each
+table's grain, sketch the answer, name the pattern, build in steps, check.
+
 Units unlock in order. A miss sends you back to the lesson and a different version. You can
 test out of a lesson, skip a unit or skip a whole stage; a skip is recorded as a skip, never a
 pass, and can be undone. Concepts are an optional track, under **Practice**. The map is
 `problems/course.yaml`; the rules are `tutor/course.py`.
 
 **Mixed session** (Practice, opens in the Test stage): 5 items across SQL and Python. Due
-reviews come first (two at most), then problems at your **ramp level**, easiest first:
+reviews come first (two at most), then problems at your **ramp level**, easiest first. Each
+problem's title and topic stay hidden until you've finished it, as in an interview, where working
+out which technique a question needs is part of the question:
 
 | Level | You're given |
 |---|---|
@@ -218,7 +239,7 @@ most. Reveal unlocks only after a submit.
 
 | Path | What |
 |---|---|
-| `tutor/datagen.py` | Builds the synthetic practice data: customers, deployments, usage_events, tickets, invoices. Seeded and deterministic; the dataset's "today" is 2026-06-30. |
+| `tutor/datagen.py` | Builds the synthetic practice data: customers, deployments, usage_events, tickets and invoices, plus an AI support agent's conversations, agent_actions and eval_labels. Seeded and deterministic; the dataset's "today" is 2026-06-30. |
 | `tutor/problems.py` | Loads and validates `problems/<track>/<id>.yaml`. |
 | `app.py` | The Streamlit practice page. |
 | `tutor/sandbox.py` | Runs one user query safely: SELECT only, read-only, timeout, row cap. |
@@ -264,6 +285,11 @@ variants:                            # same skill, different question; used by r
     reference: SELECT ...
 tags: [anti-join]
 ```
+
+SQL problems can also have `starter` (a query shown in the editor, for "fix this query"
+problems; each variant needs its own), `docs` plus `requires: [{name, pattern}]` (a docs card,
+and the syntax the answer must use), and `clarify: {ask, questions}` (the vague request heard
+first, and what a strong clarifier asks; a variant can have its own `ask`).
 
 Python problems use `function`, `solution` (a working answer, shown on reveal and checked
 against the tests), an optional `starter`, and `tests: [{args: [...], expected: ...}]` in

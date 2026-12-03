@@ -54,6 +54,8 @@ def check_select(sql: str) -> str | None:
     except duckdb.Error as exc:
         return f"Syntax error: {exc}"
     if len(statements) != 1:
+        if sql.lstrip().upper().startswith("PIVOT"):
+            return "List the values to pivot on: ON column IN ('a', 'b'). Without IN it takes a second query."
         return f"Run one statement at a time (found {len(statements)})."
     if statements[0].type != duckdb.StatementType.SELECT:
         name = statements[0].type.name

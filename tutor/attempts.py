@@ -3,6 +3,7 @@
 One *attempt* is one go at a problem, from opening it to moving on. Each graded submit
 inside it is a *submission*. The practice rules are enforced here, not just in the UI:
 
+- A problem that starts with a vague request: say what you'd ask before you see the spec.
 - Explain your approach before you can submit or take a hint.
 - Hints come in order (nudge, concept, skeleton), three at most.
 - Reveal only after at least one submit.
@@ -24,8 +25,8 @@ import duckdb
 from tutor.paths import ATTEMPTS_DB
 from tutor.problems import HINT_LEVELS, Problem, target_seconds
 
-SCHEMA_VERSION = 5  # 2: lessons_read; 3: path_skips, attempts.untimed; 4: attempts.coach_replies;
-                    # 5: mocks, attempts.source / mock_id / target_seconds
+SCHEMA_VERSION = 6  # 2: lessons_read; 3: path_skips, attempts.untimed; 4: attempts.coach_replies;
+                    # 5: mocks, attempts.source / mock_id / target_seconds; 6: attempts.needs_clarify / clarify_text
 MIN_EXPLAIN_WORDS = 8
 
 _SCHEMA = """
@@ -70,6 +71,8 @@ ALTER TABLE attempts ADD COLUMN IF NOT EXISTS coach_replies INTEGER DEFAULT 0;
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS source VARCHAR;
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS mock_id BIGINT;
 ALTER TABLE attempts ADD COLUMN IF NOT EXISTS target_seconds INTEGER DEFAULT 300;
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS needs_clarify BOOLEAN DEFAULT FALSE;
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS clarify_text VARCHAR;
 CREATE SEQUENCE IF NOT EXISTS mock_ids START 1;
 CREATE TABLE IF NOT EXISTS mocks (
     mock_id       BIGINT PRIMARY KEY DEFAULT nextval('mock_ids'),
@@ -112,6 +115,12 @@ class Attempt:
     source: str | None = None  # mixed | mock | None (the path, or chosen by hand)
     mock_id: int | None = None
     target_seconds: int = 300  # fixed when it started: a clean solve is under this
+    needs_clarify: bool = False  # starts with a vague request: say what you'd ask first
+    clarify_text: str | None = None  # what you said you'd ask
+
+    @property
+    def clarified(self) -> bool:
+        return not self.needs_clarify or self.clarify_text is not None
 
     @property
     def helped(self) -> bool:
@@ -202,9 +211,20 @@ class AttemptLog:
         with self._con() as con:
             return con.execute(
                 "INSERT INTO attempts (problem_id, variant_id, track, is_retry, started_at, untimed, source, mock_id, "
-                "target_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING attempt_id",
+                "target_seconds, needs_clarify) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING attempt_id",
                 [problem.id, variant_id, problem.track, is_retry, self.now(), untimed, source, mock_id,
-                 target or target_seconds(problem.difficulty)]).fetchone()[0]
+                 target or target_seconds(problem.difficulty), problem.ask is not None]).fetchone()[0]
+
+    def clarify(self, attempt_id: int, text: str) -> None:
+        """Record what you'd ask about a vague request. Then the agreed spec is shown."""
+        words = len((text or "").split())
+        if words < MIN_EXPLAIN_WORDS:
+            raise RuleError(f"Write down what you'd ask (at least {MIN_EXPLAIN_WORDS} words; you wrote {words}): "
+                            "the measure, the period, who's in, the edge cases, the output.")
+        a = self.get(attempt_id)
+        if a.clarify_text is None:
+            with self._con() as con:
+                con.execute("UPDATE attempts SET clarify_text = ? WHERE attempt_id = ?", [text.strip(), attempt_id])
 
     def explain(self, attempt_id: int, text: str) -> None:
         words = len((text or "").split())
@@ -212,7 +232,8 @@ class AttemptLog:
             raise RuleError(f"Say a bit more about your approach (at least {MIN_EXPLAIN_WORDS} "
                             f"words; you wrote {words}): which tables, how they join, what you "
                             "group or filter on.")
-        self.get(attempt_id)
+        if not self.get(attempt_id).clarified:
+            raise RuleError("Say what you'd ask about the request first. Then you'll see what was agreed.")
         with self._con() as con:
             con.execute("UPDATE attempts SET explain_text = ?, explained_at = ? WHERE attempt_id = ?",
                         [text.strip(), self.now(), attempt_id])

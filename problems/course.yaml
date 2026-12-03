@@ -266,6 +266,28 @@ execution:
       a manager would read.
     project: [sql-055, sql-056, py-033, py-034]
 
+  # Unfamiliar ground: new tables (the AI support agent's), new syntax and someone else's SQL.
+  - id: e-sql-unseen
+    name: "SQL: a question you haven't seen"
+    track: sql
+    lesson: sql-unfamiliar
+    guided: [sql-070]
+    independent: [sql-071]
+
+  - id: e-sql-docs
+    name: "SQL: learning syntax from the docs"
+    track: sql
+    lesson: e-sql-docs
+    guided: [sql-072]
+    independent: [sql-073]
+
+  - id: e-sql-review
+    name: "SQL: checking AI-written SQL"
+    track: sql
+    lesson: e-sql-review
+    guided: [sql-074]
+    independent: [sql-075]
+
 # Capstones: open in the Test stage, in any order. No hints, no AI coach and no reveal.
 test:
   - id: t-renewals

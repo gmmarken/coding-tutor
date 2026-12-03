@@ -1,0 +1,105 @@
+id: sql-077
+track: sql
+topic: unfamiliar/docs
+difficulty: hard
+title: The ticket before the escalation
+prompt: |
+  This one uses syntax you may not have seen. Read the docs card, then use an **ASOF JOIN** in your
+  answer.
+
+  Account managers want context for every conversation the agent escalated. For each escalated
+  conversation that started in June 2026, find the most recent support ticket opened by the same
+  customer at or before the moment the conversation started. A conversation's customer is its
+  deployment's customer. Tickets match on customer only: their own deployment_id is often missing.
+
+  Return conversation_id, ticket_id and hours_since_ticket (minutes between the ticket opening and
+  the conversation starting, divided by 60, rounded to 1 decimal). Leave out escalations with no
+  earlier ticket. Row order doesn't matter.
+tables:
+- conversations
+- deployments
+- tickets
+reference: |
+  SELECT c.conversation_id, t.ticket_id,
+         ROUND(date_diff('minute', t.opened_at, c.started_at) / 60.0, 1) AS hours_since_ticket
+  FROM (
+      SELECT c.conversation_id, c.started_at, d.customer_id
+      FROM conversations AS c
+      JOIN deployments AS d ON d.deployment_id = c.deployment_id
+      WHERE c.outcome = 'escalated'
+        AND c.started_at >= TIMESTAMP '2026-06-01' AND c.started_at < TIMESTAMP '2026-07-01'
+  ) AS c
+  ASOF JOIN tickets AS t
+    ON t.customer_id = c.customer_id
+   AND t.opened_at <= c.started_at
+order_matters: false
+docs: |
+  **ASOF JOIN** (DuckDB)
+
+  An `ASOF JOIN` matches each left row to **one** right row: the closest one that comes at or
+  before it in some ordered column (usually a time), within any groups you match on with `=`.
+
+  ```
+  SELECT ...
+  FROM left_table AS l
+  ASOF JOIN right_table AS r
+    ON l.key = r.key            -- zero or more equality conditions
+   AND r.ts <= l.ts             -- exactly one inequality: >=, >, <= or <
+  ```
+
+  Example, on made-up `trades(symbol, traded_at)` and `prices(symbol, valid_from, price)` tables:
+  the price in force when each trade happened.
+
+  ```
+  SELECT t.symbol, t.traded_at, p.price
+  FROM trades AS t
+  ASOF JOIN prices AS p
+    ON p.symbol = t.symbol
+   AND p.valid_from <= t.traded_at
+  ```
+
+  Left rows with no match are dropped, as in an inner join. Use `ASOF LEFT JOIN` to keep them. To
+  match on something calculated, or on a filtered set, use a subquery on either side.
+requires:
+- name: ASOF JOIN
+  pattern: \basof\s+(left\s+)?join\b
+hints:
+- In words you already know, this is "for each row, the latest matching row before it". What are the equality
+  part and the time part of that match?
+- Put the escalated June conversations with their customer_id in a subquery on the left. ASOF JOIN tickets
+  on the same customer and opened_at at or before started_at, then work out the hours.
+- SELECT c.conversation_id, t.ticket_id, ROUND(date_diff('minute', ___, ___) / 60.0, 1) FROM (SELECT ___
+  FROM conversations c JOIN deployments d ON ___ WHERE ___) AS c ASOF JOIN tickets t ON t.customer_id
+  = c.customer_id AND ___
+variants:
+- id: sql-077-v1
+  prompt: |
+    This one uses syntax you may not have seen. Read the docs card, then use an **ASOF JOIN** in your
+    answer.
+
+    Support wants to know whether P1 tickets follow conversations with the agent. For each P1 ticket
+    opened in Q2 2026 (April 1 to June 30, all day; priority is hand-typed, so clean it), find the
+    most recent conversation from the same customer that started at or before the moment the ticket
+    was opened. A conversation's customer is its deployment's customer.
+
+    Return ticket_id, conversation_id and outcome (NULL if that conversation is still open). Leave
+    out tickets with no earlier conversation. Row order doesn't matter.
+  reference: |
+    SELECT t.ticket_id, c.conversation_id, c.outcome
+    FROM (
+        SELECT ticket_id, customer_id, opened_at
+        FROM tickets
+        WHERE UPPER(TRIM(priority)) = 'P1'
+          AND opened_at >= TIMESTAMP '2026-04-01' AND opened_at < TIMESTAMP '2026-07-01'
+    ) AS t
+    ASOF JOIN (
+        SELECT c.conversation_id, c.outcome, c.started_at, d.customer_id
+        FROM conversations AS c
+        JOIN deployments AS d ON d.deployment_id = c.deployment_id
+    ) AS c
+      ON c.customer_id = t.customer_id
+     AND c.started_at <= t.opened_at
+tags:
+- docs
+- asof-join
+- new-schema

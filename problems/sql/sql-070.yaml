@@ -1,0 +1,75 @@
+id: sql-070
+track: sql
+topic: unfamiliar/clarify
+difficulty: medium
+title: How is the agent doing?
+prompt: |
+  What you agreed with the VP:
+
+  - **The measure:** resolution rate, meaning resolved conversations as a share of finished ones.
+    A finished conversation has an outcome. Open ones (outcome NULL) aren't counted at all.
+    Escalated and abandoned conversations count as not resolved.
+  - **The period:** conversations that started in Q2 2026 (April 1 to June 30, all day).
+  - **The split:** by channel. Each integration logs the channel its own way ('Chat', 'chat ',
+    'CHAT'), so clean it to lower case with no stray spaces.
+
+  Return channel, finished, resolved and resolution_pct (a percentage rounded to 1 decimal).
+  Row order doesn't matter.
+tables:
+- conversations
+reference: |
+  SELECT LOWER(TRIM(c.channel)) AS channel,
+         COUNT(*) AS finished,
+         COUNT(*) FILTER (WHERE c.outcome = 'resolved') AS resolved,
+         ROUND(100.0 * COUNT(*) FILTER (WHERE c.outcome = 'resolved') / COUNT(*), 1) AS resolution_pct
+  FROM conversations AS c
+  WHERE c.started_at >= TIMESTAMP '2026-04-01' AND c.started_at < TIMESTAMP '2026-07-01'
+    AND c.outcome IS NOT NULL
+  GROUP BY LOWER(TRIM(c.channel))
+order_matters: false
+clarify:
+  ask: |
+    The VP of Customer Experience, in the hallway: "How's the AI agent doing on each channel? I want
+    one number per channel for Friday's review."
+  questions:
+  - 'What does "doing well" mean here: resolved, not escalated, a good CSAT score, or labelled correct?'
+  - 'Which period: a quarter, a month, everything so far?'
+  - Do conversations that are still open count, and how?
+  - Do escalated and abandoned conversations count as failures?
+  - Is "channel" clean in the data, or does it need tidying before grouping?
+hints:
+- 'Start from the grain: what does one row of conversations stand for, and which of those rows are in
+  this question at all?'
+- 'Three decisions before you write the SELECT: the date range (half-open), dropping open conversations,
+  and a cleaned channel to group on. The rate is a conditional count over the group''s count.'
+- SELECT LOWER(TRIM(channel)) AS channel, COUNT(*) AS finished, COUNT(*) FILTER (WHERE ___) AS resolved,
+  ROUND(100.0 * ___ / COUNT(*), 1) AS resolution_pct FROM conversations WHERE ___ AND outcome IS NOT NULL
+  GROUP BY ___
+variants:
+- id: sql-070-v1
+  prompt: |
+    What you agreed with the support lead:
+
+    - **The measure:** escalation rate, meaning conversations handed to a human (outcome
+      'escalated') as a share of finished ones. Open conversations (outcome NULL) aren't counted.
+    - **The period:** conversations that started in June 2026 (all day on the 1st to the 30th).
+    - **The split:** by channel, cleaned to lower case with no stray spaces.
+
+    Return channel, finished, escalated and escalation_pct (a percentage rounded to 1 decimal).
+    Row order doesn't matter.
+  reference: |
+    SELECT LOWER(TRIM(channel)) AS channel,
+           COUNT(*) AS finished,
+           COUNT(*) FILTER (WHERE outcome = 'escalated') AS escalated,
+           ROUND(100.0 * COUNT(*) FILTER (WHERE outcome = 'escalated') / COUNT(*), 1) AS escalation_pct
+    FROM conversations
+    WHERE started_at >= TIMESTAMP '2026-06-01' AND started_at < TIMESTAMP '2026-07-01'
+      AND outcome IS NOT NULL
+    GROUP BY LOWER(TRIM(channel))
+  ask: |
+    The support lead, on Slack: "Which channel is the agent pushing onto my team the most? Last month,
+    please."
+tags:
+- clarify
+- new-schema
+- case-when

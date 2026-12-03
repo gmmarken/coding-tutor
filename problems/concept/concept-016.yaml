@@ -1,0 +1,36 @@
+id: concept-016
+track: concept
+topic: concepts/mcp
+difficulty: medium
+title: What is MCP, and why would a customer care?
+prompt: |
+  "Our IT team keeps hearing about MCP. What is it, and do we need it to let
+  the assistant use our internal systems?"
+rubric:
+  - "Plain definition: MCP (Model Context Protocol) is an open standard for connecting AI applications to tools and data, so a system is wrapped once as an MCP server and any compatible AI app can use it"
+  - "What a server offers: tools the model can call (actions, lookups) and resources it can read, each described so the model knows when to use them"
+  - "Why it matters: fewer one-off integrations, reuse across AI apps and vendors, and a clear place to put access control and logging"
+  - "Security is still yours: least-privilege credentials, which tools are exposed, approval for risky actions, and treating tool output as untrusted (prompt injection)"
+  - "Answer their actual question: it's not required, since direct API calls or function calling work too; it pays off with several systems or AI apps, and you start with one read-only server and measure"
+answer: |
+  MCP, the Model Context Protocol, is an open standard for plugging AI applications into tools
+  and data. Instead of building a custom integration for every assistant, you wrap a system once
+  as an MCP server. It describes the tools it offers, like "look up an order" or "search the
+  wiki", and the data the model can read, and any AI app that speaks MCP can use them. For you
+  that means fewer one-off integrations and one place to control access and log what the
+  assistant does. It doesn't make security automatic, though: you still choose which tools to
+  expose, give the server least-privilege credentials, require approval before anything risky,
+  and treat what comes back from tools as untrusted, because a document can carry instructions
+  meant for the model. Do you need it? Not strictly; direct API calls work. It pays off when you
+  have several systems or several AI apps. I'd start with one read-only server for your most
+  asked-for system and measure whether it helps.
+hints:
+  - Start from the problem it solves. What happens today when each AI app needs its own connection to each system?
+  - "Define it in one sentence, say what a server exposes (tools and data), why that helps, what it doesn't solve (security), and then answer whether they need it."
+  - "Outline: 1) open standard, wrap a system once 2) tools and resources, described for the model 3) fewer integrations, reuse, one control point 4) still need least privilege, approvals, injection defence 5) not required; start with one read-only server"
+variants:
+  - id: concept-016-v1
+    prompt: |
+      "A vendor says their product 'supports MCP'. Explain to our CFO what that
+      means, and what we should check before we turn it on."
+tags: [mcp, tools, integrations, llm]

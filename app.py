@@ -250,6 +250,12 @@ learning_problems = {pid for k in skill_now.values()
                      if k.passed == 0 and not k.skill.path_only for pid in k.skill.problem_ids}
 
 
+def order_label(by_version: dict, v: str) -> str:
+    """A session item's label before it's done: no title, so it doesn't give the technique away."""
+    p = by_id[by_version[v].problem_id]
+    return f"{list(by_version).index(v) + 1}. {TRACKS[p.track]} · {p.difficulty}"
+
+
 def new_session(salt: int) -> dict:
     """Today's mixed session, fixed once built so it doesn't change as you solve."""
     return {"date": date.today(), "salt": salt, "created": datetime.now(),
@@ -504,6 +510,43 @@ def show_schema(tables) -> None:
                 st.dataframe(frame(sample.columns, sample.rows), hide_index=True, width="stretch")
 
 
+def show_docs(problem: Problem) -> None:
+    """The documentation card for syntax a problem asks you to learn."""
+    if problem.docs:
+        with st.expander("📄 Docs card: read this first", expanded=True):
+            st.markdown(problem.docs)
+            st.caption("Your answer must use: " + ", ".join(name for name, _ in problem.requires) + ".")
+
+
+def clarify_gate(a, problem: Problem, variant_id: str | None) -> bool:
+    """A problem that starts with a vague request. Until you've said what you'd ask, only the
+    request is shown. Returns True once you have, and shows how your questions compare."""
+    ask = problem.ask_for(variant_id)
+    if ask is None:
+        return True
+    st.markdown("**The request, as you heard it:**")
+    st.info(ask)
+    if a.clarify_text is None:
+        st.markdown("Before any SQL, what would you ask? Write your questions the way you'd say them: "
+                    "the measure, the period, who's in, the edge cases, what the answer looks like.")
+        text = st.text_area("Your questions", key=f"clarify_{a.attempt_id}", height=120,
+                            label_visibility="collapsed")
+        if st.button("Ask them", key="clarify", type="primary"):
+            try:
+                log.clarify(a.attempt_id, text)
+                st.rerun()
+            except RuleError as exc:
+                st.warning(str(exc))
+        st.caption("Then you'll see what was agreed, and the questions a strong answer covers.")
+        return False
+    with st.expander("Your questions, and the ones a strong answer covers"):
+        st.markdown(f"**You asked:** {a.clarify_text}")
+        st.markdown("**A strong answer covers:**\n" + "\n".join(f"- {q}" for q in problem.clarify_questions))
+        st.caption("Not graded. Notice which ones you didn't think of: next time, ask them.")
+    st.markdown("**What was agreed:**")
+    return True
+
+
 def case_table(cases, function: str, only_failures: bool) -> None:
     rows = [{"test": c.index, "result": "✅" if c.passed else "❌",
              "call": f"{function}({', '.join(show(a) for a in c.args)})",
@@ -583,10 +626,13 @@ def show_mock_round(m) -> None:
             log.start(p, variant_id=vid, source="mock", mock_id=m.mock_id)
             st.rerun()
         return
+    if not clarify_gate(a, p, vid):
+        return
     st.markdown(v.prompt)
     if is_py:
         show_examples(v.function, list(v.tests))
     else:
+        show_docs(p)
         show_schema(v.tables)
     if a.submissions:
         st.success("Submitted. You'll see how you did when the round ends.")
@@ -606,7 +652,7 @@ def show_mock_round(m) -> None:
     # Streamlit forgets a widget that isn't on the page, so drafts are kept here.
     drafts = s.setdefault("mock_drafts", {})
     key = f"{kind}_{a.attempt_id}"
-    blank = (v.starter or f"def {v.function}():\n    ...\n") if is_py else ""
+    blank = v.starter or (f"def {v.function}():\n    ...\n" if is_py else "")
     st.session_state.setdefault(key, drafts.get(a.attempt_id, blank))
     code = st.text_area("Python" if is_py else "SQL", key=key, height=260, label_visibility="collapsed")
     drafts[a.attempt_id] = code
@@ -807,9 +853,8 @@ with st.sidebar:
         by_version = {i.version_id: i for i in items}
         today_item = by_version[sticky(
             st.selectbox, "This session", list(by_version), "today_item",
-            format_func=lambda v: (f"{'✅' if is_done(by_version[v]) else '◻️'} "
-                                   f"{by_id[by_version[v].problem_id].title}"
-                                   f"{' (variant)' if by_version[v].variant_id else ''}"))]
+            format_func=lambda v: (f"✅ {by_id[by_version[v].problem_id].title}" if is_done(by_version[v]) else
+                                   f"◻️ {order_label(by_version, v)}"))]
         st.caption(today_item.reason)
         problem, variant_id = by_id[today_item.problem_id], today_item.variant_id
         is_retry = today_item.kind == "review"
@@ -860,18 +905,12 @@ reference = variant.reference if variant else problem.reference
 tables = variant.tables if variant else problem.tables
 is_python = problem.track == "python"
 function = (variant.function if variant else problem.function) if is_python else None
-starter = (variant.starter if variant else problem.starter) if is_python else None
+starter = variant.starter if variant else problem.starter
 solution = (variant.solution if variant else problem.solution) if is_python else None
 tests = list(variant.tests if variant else problem.tests) if is_python else []
 is_concept = problem.track == "concept"
 answer = ((variant.answer if variant else None) or problem.answer) if is_concept else None
 version_id = variant_id or problem.id
-
-st.title(f"Variant: {problem.topic.split('/')[-1].replace('-', ' ')}" if variant else problem.title)
-st.caption(f"{version_id} · {problem.topic} · {problem.difficulty} · "
-           + (f"function: {function}" if is_python
-              else f"spoken · pass = {needed(problem)} of {len(problem.rubric)} rubric points" if is_concept
-              else f"tables: {', '.join(tables)}"))
 
 skill = skill_of[problem.id]
 lesson = lessons.get(skill.id)
@@ -886,6 +925,21 @@ if mode == "today" and attempt_id is not None:
         attempt_id = None
 target = (target_at(problem, ramp[problem.track].level) if mode == "today" and problem.track in ramp
           else target_seconds(problem.difficulty))
+
+# In the mixed session the title and topic stay hidden until you're done: in an interview, working
+# out which technique a question needs is part of the question.
+finished = attempt_id is not None and (lambda a: a.solved or a.revealed)(log.get(attempt_id))
+blind = mode == "today" and not finished
+if blind:
+    st.title(order_label(by_version, version_id))
+    st.caption(f"{problem.difficulty} · " + (f"function: {function}" if is_python else f"tables: {', '.join(tables)}")
+               + " · the title and topic show once you've finished it")
+else:
+    st.title(f"Variant: {problem.topic.split('/')[-1].replace('-', ' ')}" if variant else problem.title)
+    st.caption(f"{version_id} · {problem.topic} · {problem.difficulty} · "
+               + (f"function: {function}" if is_python
+                  else f"spoken · pass = {needed(problem)} of {len(problem.rubric)} rubric points" if is_concept
+                  else f"tables: {', '.join(tables)}"))
 
 # The learn stage: a skill's lesson comes before its first problem (skippable).
 if (lesson and skill.id not in lessons_read and not skill_now[skill.id].started
@@ -973,6 +1027,8 @@ with right:
     if not attempt.untimed:
         show_clock(attempt.started_at, attempt.seconds_to_solve, attempt.target_seconds)
 with left:
+    if not clarify_gate(attempt, problem, variant_id):
+        st.stop()
     st.markdown(prompt)
 
 if is_concept:
@@ -981,7 +1037,10 @@ if is_concept:
 elif is_python:
     show_examples(function, tests)
 else:
+    show_docs(problem)
     show_schema(tables)
+    if starter:
+        st.caption("The editor starts with the query to check. Run it as it is first.")
 
 
 # --- 1. explain your approach -------------------------------------------------------------
@@ -1027,7 +1086,7 @@ elif is_python:
     code = st.text_area("Python", value=starter or f"def {function}():\n    ...\n", key=f"code_{attempt_id}",
                         height=260, disabled=locked, label_visibility="collapsed")
 else:
-    code = st.text_area("SQL", key=f"sql_{attempt_id}", height=220, disabled=locked,
+    code = st.text_area("SQL", value=starter or "", key=f"sql_{attempt_id}", height=220, disabled=locked,
                         placeholder="SELECT ...", label_visibility="collapsed")
 
 b1, b2, b3, b4, b5 = st.columns(5)

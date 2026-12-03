@@ -323,6 +323,9 @@ def solve_current(app, explanation=APPROACH):
     p = probs[pid]
     v = next((x for x in p.variants if x.id == version), None)
     started(app)
+    if any(t.key.startswith("clarify_") for t in app.text_area):   # a vague request comes first
+        area(app, "clarify_").input("Which period, which measure, and do the open conversations count?")
+        app.button(key="clarify").click().run()
     area(app, "explain_").input(explanation)
     app.button(key="lock").click().run()
     if p.track == "sql":
@@ -408,9 +411,9 @@ def test_lessons_mode(fresh):
     goto(fresh, "lessons")
     assert not fresh.exception
     assert fresh.title[0].value == "SQL: choosing rows and columns"  # path order
-    assert any("0 of 50 read" in c.value for c in fresh.sidebar.caption)
+    assert any("0 of 53 read" in c.value for c in fresh.sidebar.caption)
     fresh.button(key="mark_read").click().run()
-    assert any("1 of 50 read" in c.value for c in fresh.sidebar.caption)
+    assert any("1 of 53 read" in c.value for c in fresh.sidebar.caption)
     goto(fresh, "progress")
     table = fresh.dataframe[0].value
     assert table.loc[table["Skill"] == "SQL joins, the basics", "Next"].item() == "read the lesson"
@@ -456,6 +459,9 @@ def has(at, key):
 def answer_open_problem(at, *, right=True, hint=False):
     """Start the open path problem and submit; returns the version it was."""
     started(at)
+    if any(t.key.startswith("clarify_") for t in at.text_area):   # a vague request comes first
+        area(at, "clarify_").input("Which period, which measure, and do the open conversations count?")
+        at.button(key="clarify").click().run()
     area(at, "explain_").input(APPROACH)
     at.button(key="lock").click().run()
     if hint:
@@ -741,3 +747,62 @@ def test_home_page_shows_projects(new_user):
     labels = [e.label for e in new_user.expander]
     assert any(lb.endswith("Project: account review · SQL") for lb in labels)
     assert any(lb.endswith("Project: usage report · SQL and Python") for lb in labels)
+
+
+# --- step 17: unfamiliar ground ---------------------------------------------------------------
+
+def pick_sql(app, problem_id):
+    app.selectbox(key="problem_sql").set_value(problem_id).run()
+    assert not app.exception
+    return started(app)
+
+
+def test_a_review_problem_starts_with_the_flawed_query(app):
+    from tutor.problems import load_problems
+    p = {x.id: x for x in load_problems()}["sql-074"]
+    pick_sql(app, "sql-074")
+    assert area(app, "sql_").value == p.starter
+    assert any("query to check" in c.value for c in app.caption)
+
+
+def test_a_docs_problem_shows_its_card_and_needs_the_syntax(app):
+    pick_sql(app, "sql-072")
+    assert any("Docs card" in e.label for e in app.expander)
+    area(app, "explain_").input("Number each deployment's June calls slowest first and keep the first one.")
+    app.button(key="lock").click().run()
+    area(app, "sql_").input("""SELECT deployment_id, tool, latency_ms FROM (
+        SELECT c.deployment_id, a.tool, a.latency_ms,
+               ROW_NUMBER() OVER (PARTITION BY c.deployment_id ORDER BY a.latency_ms DESC, a.action_id) AS rn
+        FROM agent_actions a JOIN conversations c ON c.conversation_id = a.conversation_id
+        WHERE a.status <> 'retried' AND a.latency_ms IS NOT NULL
+          AND a.called_at >= TIMESTAMP '2026-06-01' AND a.called_at < TIMESTAMP '2026-07-01') WHERE rn = 1""")
+    app.button(key="submit").click().run()
+    assert any("asks you to use QUALIFY" in e.value for e in app.error)
+
+
+def test_a_vague_request_comes_before_the_spec(app):
+    pick_sql(app, "sql-070")
+    page = " ".join(m.value for m in app.markdown)
+    assert "What you agreed" not in page and not any(t.key.startswith("explain_") for t in app.text_area)
+    assert any("How's the AI agent doing" in i.value for i in app.info)
+    area(app, "clarify_").input("which period?")
+    app.button(key="clarify").click().run()
+    assert any("at least 8 words" in w.value for w in app.warning)
+    area(app, "clarify_").input("Which period, what counts as doing well, and do open conversations count?")
+    app.button(key="clarify").click().run()
+    page = " ".join(m.value for m in app.markdown)
+    assert "What you agreed with the VP" in page and any(t.key.startswith("explain_") for t in app.text_area)
+    assert any("strong answer covers" in e.label for e in app.expander)
+    assert AttemptLog(paths.ATTEMPTS_DB).history()[-1].clarify_text.startswith("Which period")
+
+
+def test_the_mixed_session_hides_titles_until_done(app):
+    from tutor.problems import load_problems
+    titles = {p.title for p in load_problems()}
+    goto(app, "today")
+    box = app.selectbox(key="today_item")
+    labels = list(box.options)          # already formatted
+    assert all(l.startswith("◻️ ") and l.split(" ", 1)[1] not in titles for l in labels)
+    assert app.title[0].value not in titles
+    p = solve_current(app)
+    assert app.title[0].value == p.title or app.title[0].value.startswith("Variant")

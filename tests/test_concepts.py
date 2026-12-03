@@ -10,7 +10,7 @@ P = next(p for p in C if p.id == "concept-001")
 
 
 def test_concept_prompts_with_five_point_rubrics_and_answers():
-    assert len(C) == 15
+    assert len(C) == 17
     for p in C:
         assert len(p.rubric) == 5 and p.answer and p.variants, p.id
         assert len(p.answer.split()) <= 200, f"{p.id}: example answer too long to say in ~2 minutes"

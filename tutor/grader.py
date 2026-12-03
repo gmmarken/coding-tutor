@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -153,7 +153,14 @@ def grade_problem(problem: Problem, user_sql: str, variant_id: str | None = None
         if not matches:
             raise ValueError(f"{problem.id} has no variant {variant_id}")
         reference = matches[0].reference
-    return grade_sql(user_sql, reference, problem.order_matters, db_path)
+    result = grade_sql(user_sql, reference, problem.order_matters, db_path)
+    missing = problem.missing_constructs(user_sql)
+    if missing and result.user.ok:
+        # A docs problem is practice at learning syntax, so the answer must use it.
+        ask = f"this one asks you to use {' and '.join(missing)}: see the docs card."
+        return replace(result, correct=False,
+                       summary=f"Your rows match, but {ask}" if result.correct else f"{result.summary} Also, {ask}")
+    return result
 
 
 def main() -> int:

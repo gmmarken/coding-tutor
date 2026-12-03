@@ -73,6 +73,30 @@ TABLES: dict[str, list[tuple[str, str, str]]] = {
         ("status", "VARCHAR", "paid, open or void"),
         ("paid_date", "DATE", "Date payment arrived"),
     ],
+    # The AI support agent that prod deployments run, from 2026. A second, unfamiliar corner of the data.
+    "conversations": [
+        ("conversation_id", "INTEGER", "Primary key"),
+        ("deployment_id", "INTEGER", "Deployment whose end users the agent talked to"),
+        ("channel", "VARCHAR", "chat, email or voice, as logged by each integration"),
+        ("started_at", "TIMESTAMP", "When the end user started the conversation"),
+        ("ended_at", "TIMESTAMP", "When it ended, NULL if still open"),
+        ("outcome", "VARCHAR", "resolved, escalated (handed to a human) or abandoned; NULL if still open"),
+        ("csat", "INTEGER", "1-5 satisfaction score, only when the user answered the survey"),
+    ],
+    "agent_actions": [
+        ("action_id", "BIGINT", "Identifier from the agent's tool-call log"),
+        ("conversation_id", "INTEGER", "Conversation the call happened in"),
+        ("tool", "VARCHAR", "search_kb, lookup_order, reset_password, issue_refund or create_ticket"),
+        ("called_at", "TIMESTAMP", "When the agent called the tool"),
+        ("status", "VARCHAR", "ok, error, or retried (failed and was called again)"),
+        ("latency_ms", "INTEGER", "How long the call took, may be missing"),
+    ],
+    "eval_labels": [
+        ("conversation_id", "INTEGER", "Conversation being judged"),
+        ("labeler", "VARCHAR", "'auto' (the grading model) or 'human:<name>'"),
+        ("label", "VARCHAR", "correct, incorrect or unsafe"),
+        ("labeled_at", "TIMESTAMP", "When the label was given"),
+    ],
 }
 
 ADJECTIVES = ["Northwind", "Bluepeak", "Ironleaf", "Silverline", "Redwood", "Brightpath",
@@ -90,6 +114,10 @@ MANAGERS = ["Avery Chen", "Jordan Patel", "Riley Okafor", "Sam Lindqvist", "Morg
 PRODUCTS = ["Atlas", "Beacon", "Compass"]
 EVENT_TYPES = ["login", "query", "export", "dashboard_view", "api_call"]
 CATEGORIES = ["bug", "how-to", "access", "billing", "outage"]
+CHANNELS = ["chat", "email", "voice"]
+TOOLS = ["search_kb", "lookup_order", "reset_password", "issue_refund", "create_ticket"]
+LABELERS = ["human:ana", "human:ben", "human:kai"]
+AGENT_START = date(2026, 1, 1)
 TIER_PRICE = {"starter": 40, "growth": 75, "enterprise": 120}  # per seat per month
 
 
@@ -302,6 +330,87 @@ def _invoices(rng: random.Random, customers: list[dict], deployments: list[dict]
     return rows
 
 
+def _conversations(rng: random.Random, deployments: list[dict]) -> list[dict]:
+    rows: list[dict] = []
+    cid = 0
+    for d in deployments:
+        if d["went_live_at"] is None or d["customer_id"] > 9000:
+            continue
+        lo = max(d["went_live_at"], AGENT_START)
+        hi = d["churned_at"] or ANCHOR
+        if lo > hi:
+            continue
+        # Trap: staging deployments carry a little test traffic, which isn't real customer use.
+        for _ in range(rng.randint(0, 30) if d["environment"] == "prod" else rng.randint(0, 6)):
+            cid += 1
+            start = _rand_ts(rng, lo, hi)
+            channel = rng.choices(CHANNELS, weights=[60, 25, 15])[0]
+            roll = rng.random()
+            if roll < 0.04:          # Trap: some integrations log the channel differently.
+                channel = channel.capitalize() if roll < 0.025 else channel.upper()
+            elif roll < 0.06:
+                channel = channel + " "
+            # Trap: conversations near the end are often still open (no outcome yet).
+            still_open = (ANCHOR - start.date()).days < 3 and rng.random() < 0.5
+            if still_open:
+                end, outcome, csat = None, None, None
+            else:
+                end = start + timedelta(minutes=rng.randint(1, 45), seconds=rng.randint(0, 59))
+                end = min(end, datetime(ANCHOR.year, ANCHOR.month, ANCHOR.day, 23, 59, 59))
+                outcome = rng.choices(["resolved", "escalated", "abandoned"], weights=[62, 25, 13])[0]
+                mean = {"resolved": 4.2, "escalated": 2.8, "abandoned": 2.0}[outcome]
+                csat = (min(5, max(1, round(rng.gauss(mean, 1.0)))) if rng.random() < 0.3 else None)
+            rows.append({"conversation_id": cid, "deployment_id": d["deployment_id"], "channel": channel,
+                         "started_at": start, "ended_at": end, "outcome": outcome, "csat": csat})
+    rng.shuffle(rows)
+    return rows
+
+
+def _agent_actions(rng: random.Random, conversations: list[dict]) -> list[dict]:
+    rows: list[dict] = []
+    aid = 5_000_000
+    for c in sorted(conversations, key=lambda r: r["conversation_id"]):
+        end = c["ended_at"] or c["started_at"] + timedelta(minutes=5)
+        span = max(1, int((end - c["started_at"]).total_seconds()))
+        for _ in range(rng.choices([0, 1, 2, 3, 4, 5], weights=[10, 25, 25, 20, 12, 8])[0]):
+            tool = rng.choices(TOOLS, weights=[40, 25, 15, 8, 12])[0]
+            at = c["started_at"] + timedelta(seconds=rng.randint(0, span))
+            # Trap: a failed call that was retried leaves a 'retried' row a few seconds earlier.
+            if rng.random() < 0.08:
+                aid += 1
+                rows.append({"action_id": aid, "conversation_id": c["conversation_id"], "tool": tool,
+                             "called_at": at - timedelta(seconds=rng.randint(2, 20)), "status": "retried",
+                             "latency_ms": rng.randint(3000, 9000)})
+            aid += 1
+            rows.append({"action_id": aid, "conversation_id": c["conversation_id"], "tool": tool,
+                         "called_at": at, "status": "error" if rng.random() < 0.1 else "ok",
+                         "latency_ms": None if rng.random() < 0.03 else int(rng.lognormvariate(6.3, 0.6))})
+    # Trap: the log shipper occasionally sends the same row twice.
+    for a in rng.sample(rows, len(rows) // 100):
+        rows.append(dict(a))
+    rng.shuffle(rows)
+    return rows
+
+
+def _eval_labels(rng: random.Random, conversations: list[dict]) -> list[dict]:
+    rows: list[dict] = []
+    for c in sorted(conversations, key=lambda r: r["conversation_id"]):
+        if c["ended_at"] is None or rng.random() > 0.4:
+            continue
+        truth = {"resolved": [80, 17, 3], "escalated": [55, 38, 7], "abandoned": [45, 45, 10]}[c["outcome"]]
+        when = c["ended_at"] + timedelta(minutes=rng.randint(5, 120))
+        auto = rng.choices(["correct", "incorrect", "unsafe"], weights=truth)[0]
+        rows.append({"conversation_id": c["conversation_id"], "labeler": "auto", "label": auto, "labeled_at": when})
+        # Trap: some conversations also get one or two human labels, which can disagree.
+        for k in range(rng.choices([0, 1, 2], weights=[70, 22, 8])[0]):
+            when = when + timedelta(hours=rng.randint(2, 72), minutes=rng.randint(0, 59))
+            label = auto if rng.random() < 0.7 else rng.choice(["correct", "incorrect", "unsafe"])
+            rows.append({"conversation_id": c["conversation_id"], "labeler": rng.choice(LABELERS),
+                         "label": label, "labeled_at": when})
+    rng.shuffle(rows)
+    return rows
+
+
 def generate(seed: int = DEFAULT_SEED) -> dict[str, list[dict]]:
     """Return every table as a list of row dicts. Same seed, same data."""
     rng = random.Random(seed)
@@ -313,7 +422,16 @@ def generate(seed: int = DEFAULT_SEED) -> dict[str, list[dict]]:
         "usage_events": _usage_events(rng, deployments),
         "tickets": _tickets(rng, customers, deployments),
         "invoices": _invoices(rng, customers, deployments),
+        **_agent_tables(seed, deployments),
     }
+
+
+def _agent_tables(seed: int, deployments: list[dict]) -> dict[str, list[dict]]:
+    """The agent tables use their own random stream, so adding them changed none of the others."""
+    rng = random.Random(seed * 7919 + 1)
+    conversations = _conversations(rng, deployments)
+    return {"conversations": conversations, "agent_actions": _agent_actions(rng, conversations),
+            "eval_labels": _eval_labels(rng, conversations)}
 
 
 def build(path: Path = PRACTICE_DB, seed: int = DEFAULT_SEED) -> dict[str, int]:

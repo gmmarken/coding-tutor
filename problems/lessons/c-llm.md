@@ -1,4 +1,4 @@
-# LLM systems: RAG, evals, fine-tuning
+# LLM systems: RAG, evals, fine-tuning, tools and memory
 
 **Why it matters:** AI deployment loops ask you to scope, debug and judge LLM features. The
 three ideas below come up in almost every one.
@@ -18,6 +18,16 @@ three ideas below come up in almost every one.
   behaviour or format* means fixing the prompt and examples first, because that's the
   cheapest lever. *Fine-tuning* fits a consistent style or narrow task with many good
   examples, once prompting has plateaued.
+- **Tools and MCP:** an agent acts by calling *tools* (search the docs, look up an order),
+  each described so the model knows when to use it. **MCP** (Model Context Protocol) is an
+  open standard for offering tools and data to AI apps: wrap a system once as an MCP server,
+  and any compatible app can use it. Access control, approvals for risky actions and distrust
+  of what tools return (prompt injection) are still your job.
+- **Memory:** within one conversation the model sees the whole exchange (its *context
+  window*). *Long-term memory* is facts you store between conversations, per user, and bring
+  back into the prompt when relevant: retrieval again, over your own notes. Keep stable,
+  useful facts, let them be corrected or expire, and never let one customer's memory reach
+  another.
 
 ## Worked example
 
@@ -36,13 +46,18 @@ three ideas below come up in almost every one.
 - **"It feels better"** as evidence. Use the eval set.
 - **Blaming the model when retrieval failed.** Check whether the right passage was even in
   the prompt.
+- **"MCP makes it secure."** It's a way to connect things, not a permission system.
+- **Saving whole transcripts as "memory".** They go stale, cost tokens and hold more personal
+  data than you need.
 
 ## Check yourself
 
 1. The assistant gives confident wrong answers about a policy updated last week. What's the likely cause?
 2. What makes an eval set trustworthy?
+3. Is "memory" the same as a long context window?
 
 ## Answers
 
 1. Retrieval or data: the updated document isn't indexed, or an old version ranks first. Check what was actually retrieved before touching the model.
 2. Real questions (including hard and edge cases), a success bar agreed in advance, consistent grading (checked for agreement), and reruns on every change.
+3. No. The context window covers one conversation. Memory is stored between conversations and retrieved into the context when it's relevant.

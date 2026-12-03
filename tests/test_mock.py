@@ -243,6 +243,9 @@ def answer(at, m, i, right=True):
     if len(m.items) > 1:
         at.radio(key=f"mock_pos_{m.mock_id}").set_value(i).run()
     at.button(key="mock_open").click().run()
+    if any(t.key.startswith("clarify_") for t in at.text_area):     # a vague request comes first
+        area(at, "clarify_").input("Which period, which measure, and do the open conversations count?")
+        at.button(key="clarify").click().run()
     area(at, "explain_").input(APPROACH)
     at.button(key="lock").click().run()
     pid, vid = m.items[i]
@@ -383,3 +386,21 @@ def test_a_try_started_elsewhere_isnt_reused_by_the_session(app):
     app.button(key="start").click().run()
     app.radio(key="practice").set_value("today").run()
     assert app.button(key="start") and not app.exception      # the session still needs its own start
+
+
+def test_a_round_asks_for_questions_first_and_keeps_the_flawed_query(app):
+    goto(app, "today")
+    log = AttemptLog(paths.ATTEMPTS_DB)
+    mid = log.start_mock("sql", [("sql-070", None), ("sql-074", None)], 900)
+    app.run()
+    app.button(key="mock_open").click().run()
+    assert any(t.key.startswith("clarify_") for t in app.text_area)
+    assert not any(t.key.startswith("explain_") for t in app.text_area)
+    area(app, "clarify_").input("Which period, which measure, and do the open conversations count?")
+    app.button(key="clarify").click().run()
+    assert any(t.key.startswith("explain_") for t in app.text_area)
+    app.radio(key=f"mock_pos_{mid}").set_value(1).run()
+    app.button(key="mock_open").click().run()
+    area(app, "explain_").input(APPROACH)
+    app.button(key="lock").click().run()
+    assert area(app, "sql_").value == BY_ID["sql-074"].starter

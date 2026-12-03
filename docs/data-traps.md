@@ -27,3 +27,12 @@ part of the drill, just as it would be on real data.
 | invoices | credit notes with negative `amount_usd` | net vs gross revenue |
 | invoices | some paid invoices have no `paid_date` | days-to-pay with missing data |
 | invoices | the orphan deployments' customers are never billed | join coverage |
+| conversations | `channel` logged differently by each integration ('Chat', 'chat ', 'CHAT') | cleaning a key before GROUP BY |
+| conversations | conversations from the last few days are often still open (`ended_at`, `outcome` NULL) | who's in the denominator |
+| conversations | staging deployments carry a little test traffic | filtering to prod |
+| conversations | `csat` only when the user answered the survey | `AVG` ignores NULLs |
+| agent_actions | a failed call that was made again leaves a 'retried' row a few seconds earlier | defining what counts |
+| agent_actions | ~1% of rows sent twice by the log shipper (same `action_id`) | `DISTINCT`, `COUNT(DISTINCT)` |
+| agent_actions | many calls per conversation | fan-out after a join |
+| eval_labels | several labels per conversation: 'auto' and up to two human ones, which can disagree | grain, latest per group |
+| eval_labels | only finished conversations are labelled, about 40% of them | LEFT JOIN coverage |

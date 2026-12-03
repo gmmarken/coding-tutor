@@ -5,7 +5,12 @@
 Every problem carries a `track`. Each track has its own answer format, and later
 its own grader, so a new track (behavioral, case) needs no schema change:
 
-  sql      -> reference: a SELECT query; order_matters: true/false
+  sql      -> reference: a SELECT query; order_matters: true/false. Optional:
+              starter: a query shown in the editor (a flawed one, for "fix this query" problems);
+              docs: a short documentation card for syntax the problem asks you to learn;
+              requires: [{name, pattern}] constructs the answer must use (case-insensitive regex);
+              clarify: {ask, questions}: the vague request you hear first. You write what you'd ask,
+              then see the questions a good answer covers and the agreed spec (the prompt).
   python   -> function: name; solution: working code; tests: [{args: [...], expected: ...}];
               starter: optional code shown in the editor (a buggy version for bug-fix
               problems); order_matters (default true) for list and DataFrame results.
@@ -16,6 +21,7 @@ its own grader, so a new track (behavioral, case) needs no schema change:
 """
 from __future__ import annotations
 
+import re
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
@@ -50,9 +56,10 @@ class Variant:
     tests: tuple[dict, ...] = ()
     tables: tuple[str, ...] = ()  # sql: the tables this variant uses (defaults to the problem's)
     function: str | None = None   # python: defaults to the problem's
-    starter: str | None = None    # python: code shown in the editor
+    starter: str | None = None    # code shown in the editor
     solution: str | None = None   # python: a working answer (for reveal and test checks)
     answer: str | None = None     # concept: an example answer for this wording
+    ask: str | None = None        # sql with clarify: this version's vague request
 
 
 @dataclass(frozen=True)
@@ -76,6 +83,23 @@ class Problem:
     rubric: tuple[str, ...] = ()
     answer: str | None = None
     variants: tuple[Variant, ...] = field(default_factory=tuple)
+    docs: str | None = None                          # sql: a documentation card
+    requires: tuple[tuple[str, str], ...] = ()       # sql: (name, regex) the answer must use
+    ask: str | None = None                           # sql: the vague request heard first
+    clarify_questions: tuple[str, ...] = ()          # sql: what a good clarifier asks
+
+    def version(self, variant_id: str | None):
+        """The problem itself, or the variant with that id."""
+        return next((v for v in self.variants if v.id == variant_id), self) if variant_id else self
+
+    def ask_for(self, variant_id: str | None) -> str | None:
+        """The vague request for this version, if the problem starts with one."""
+        v = self.version(variant_id)
+        return (v.ask if isinstance(v, Variant) and v.ask else None) or self.ask
+
+    def missing_constructs(self, code: str) -> list[str]:
+        """The required constructs this answer doesn't use."""
+        return [name for name, pattern in self.requires if not re.search(pattern, code, re.I)]
 
 
 def _require(cond: bool, path: Path, msg: str) -> None:
@@ -91,7 +115,7 @@ def _text(raw: dict, key: str, path: Path) -> str:
 
 def _check_sql(query: str, path: Path, where: str) -> None:
     first = query.lstrip().split(None, 1)[0].upper() if query.strip() else ""
-    _require(first in ("SELECT", "WITH"), path, f"{where} must start with SELECT or WITH")
+    _require(first in ("SELECT", "WITH", "PIVOT"), path, f"{where} must start with SELECT, WITH or PIVOT")
 
 
 def _check_tests(tests: Any, path: Path, where: str) -> tuple[dict, ...]:
@@ -130,6 +154,34 @@ def parse_problem(raw: Any, path: Path) -> Problem:
         order = raw.get("order_matters", False)
         _require(isinstance(order, bool), path, "order_matters must be true or false")
         fields.update(tables=tuple(tables), reference=reference, order_matters=order)
+        starter = raw.get("starter")
+        if starter is not None:
+            _require(isinstance(starter, str) and starter.strip(), path, "starter must be non-empty SQL if given")
+            _check_sql(starter, path, "starter")
+            fields["starter"] = starter.strip()
+        if raw.get("docs") is not None:
+            fields["docs"] = _text(raw, "docs", path)
+        requires = raw.get("requires") or []
+        _require(isinstance(requires, list) and all(
+            isinstance(r, dict) and isinstance(r.get("name"), str) and isinstance(r.get("pattern"), str)
+            for r in requires), path, "requires must be a list of {name, pattern}")
+        for r in requires:
+            try:
+                re.compile(r["pattern"])
+            except re.error as exc:
+                raise ProblemError(f"{path}: bad pattern for {r['name']}: {exc}") from exc
+            _require(re.search(r["pattern"], reference, re.I) is not None, path,
+                     f"the reference doesn't use {r['name']}")
+        fields["requires"] = tuple((r["name"], r["pattern"]) for r in requires)
+        _require(not requires or "docs" in fields, path, "a problem that requires syntax needs docs")
+        clarify = raw.get("clarify")
+        if clarify is not None:
+            _require(isinstance(clarify, dict), path, "clarify must be a mapping with ask and questions")
+            questions = clarify.get("questions")
+            _require(isinstance(questions, list) and len(questions) >= 3
+                     and all(isinstance(q, str) and q.strip() for q in questions),
+                     path, "clarify.questions must list at least 3 questions")
+            fields.update(ask=_text(clarify, "ask", path), clarify_questions=tuple(q.strip() for q in questions))
     elif track == "python":
         starter = raw.get("starter")
         _require(starter is None or (isinstance(starter, str) and starter.strip()), path,
@@ -160,8 +212,19 @@ def parse_problem(raw: Any, path: Path) -> Problem:
             _require(isinstance(v_tables, list) and v_tables, path, f"{where}.tables must be a list")
             unknown = [t for t in v_tables if t not in TABLES]
             _require(not unknown, path, f"{where}: unknown tables {unknown}; known: {list(TABLES)}")
-            variants.append(Variant(vid, _text(v, "prompt", path), reference=ref,
-                                    tables=tuple(v_tables)))
+            for r_name, pattern in fields["requires"]:
+                _require(re.search(pattern, ref, re.I) is not None, path, f"{where}.reference doesn't use {r_name}")
+            v_starter = v.get("starter")
+            _require(v_starter is None or (isinstance(v_starter, str) and v_starter.strip()), path,
+                     f"{where}.starter must be non-empty SQL if given")
+            if v_starter:
+                _check_sql(v_starter, path, f"{where}.starter")
+            _require((v_starter is None) == ("starter" not in fields), path,
+                     f"{where} needs a starter exactly when the problem has one")
+            _require(v.get("ask") is None or "ask" in fields, path, f"{where}.ask needs clarify on the problem")
+            variants.append(Variant(vid, _text(v, "prompt", path), reference=ref, tables=tuple(v_tables),
+                                    starter=v_starter.strip() if v_starter else None,
+                                    ask=_text(v, "ask", path) if v.get("ask") is not None else None))
         elif track == "python":
             v_starter = v.get("starter")
             _require(v_starter is None or (isinstance(v_starter, str) and v_starter.strip()), path,

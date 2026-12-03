@@ -1,0 +1,94 @@
+id: sql-075
+track: sql
+topic: unfamiliar/review
+difficulty: medium
+title: 'Review: the channel summary'
+prompt: |
+  A teammate asked an AI assistant for this, and the query it wrote is in the editor. It runs. Before it goes in the deck, check it against the request and fix whatever is wrong.
+
+  The request: "For finished conversations (outcome not NULL) that started in Q2 2026 (April 1 to
+  June 30, all day), one row per channel (cleaned to lower case, no stray spaces) with the number
+  of conversations, their average CSAT rounded to 2 decimals (only answered surveys count), and how
+  many tool calls the agent made in them. Don't count 'retried' rows, and count each call once:
+  the log sometimes sends the same row twice."
+
+  Return channel, conversations, avg_csat and tool_calls. Row order doesn't matter.
+tables:
+- conversations
+- agent_actions
+reference: |
+  WITH calls AS (
+      SELECT conversation_id, COUNT(DISTINCT action_id) AS n
+      FROM agent_actions
+      WHERE status <> 'retried'
+      GROUP BY conversation_id
+  )
+  SELECT LOWER(TRIM(c.channel)) AS channel,
+         COUNT(*) AS conversations,
+         ROUND(AVG(c.csat), 2) AS avg_csat,
+         COALESCE(SUM(k.n), 0) AS tool_calls
+  FROM conversations AS c
+  LEFT JOIN calls AS k ON k.conversation_id = c.conversation_id
+  WHERE c.outcome IS NOT NULL AND c.started_at >= TIMESTAMP '2026-04-01' AND c.started_at < TIMESTAMP '2026-07-01'
+  GROUP BY 1
+order_matters: false
+starter: |
+  SELECT LOWER(TRIM(c.channel)) AS channel,
+         COUNT(*) AS conversations,
+         ROUND(AVG(c.csat), 2) AS avg_csat,
+         COUNT(a.action_id) AS tool_calls
+  FROM conversations AS c
+  LEFT JOIN agent_actions AS a ON a.conversation_id = c.conversation_id AND a.status <> 'retried'
+  WHERE c.outcome IS NOT NULL AND c.started_at >= TIMESTAMP '2026-04-01' AND c.started_at < TIMESTAMP '2026-07-01'
+  GROUP BY 1
+hints:
+- Check the grain after each join. Once conversations meet agent_actions, how many rows does one conversation
+  become, and what does that do to COUNT(*) and AVG(csat)?
+- Count the calls per conversation first, in a CTE with one row per conversation, so joining it can't
+  multiply anything. Then everything else is per conversation again.
+- WITH calls AS (SELECT conversation_id, COUNT(DISTINCT action_id) AS n FROM agent_actions WHERE ___ GROUP
+  BY ___) SELECT ___, COUNT(*), ROUND(AVG(c.csat), 2), COALESCE(SUM(k.n), 0) FROM conversations c LEFT
+  JOIN calls k ON ___ WHERE ___ GROUP BY 1
+variants:
+- id: sql-075-v1
+  prompt: |
+    A teammate asked an AI assistant for this, and the query it wrote is in the editor. It runs. Before it goes in the deck, check it against the request and fix whatever is wrong.
+
+    The request: "For live prod deployments (status 'live', environment 'prod'), one row per product
+    with the number of deployments, their total seats, and how many conversations they had that
+    started in June 2026."
+
+    Return product, deployments, seats and june_conversations. Row order doesn't matter.
+  reference: |
+    WITH june AS (
+        SELECT deployment_id, COUNT(*) AS n
+        FROM conversations
+        WHERE started_at >= TIMESTAMP '2026-06-01' AND started_at < TIMESTAMP '2026-07-01'
+        GROUP BY deployment_id
+    )
+    SELECT d.product,
+           COUNT(*) AS deployments,
+           SUM(d.seats) AS seats,
+           COALESCE(SUM(j.n), 0) AS june_conversations
+    FROM deployments AS d
+    LEFT JOIN june AS j ON j.deployment_id = d.deployment_id
+    WHERE d.environment = 'prod' AND d.status = 'live'
+    GROUP BY d.product
+  tables:
+  - deployments
+  - conversations
+  starter: |
+    SELECT d.product,
+           COUNT(DISTINCT d.deployment_id) AS deployments,
+           SUM(d.seats) AS seats,
+           COUNT(c.conversation_id) AS june_conversations
+    FROM deployments AS d
+    LEFT JOIN conversations AS c
+      ON c.deployment_id = d.deployment_id
+     AND c.started_at >= TIMESTAMP '2026-06-01' AND c.started_at < TIMESTAMP '2026-07-01'
+    WHERE d.environment = 'prod' AND d.status = 'live'
+    GROUP BY d.product
+tags:
+- review
+- fan-out
+- new-schema

@@ -189,7 +189,7 @@ def build_session(skills: list[Skill], problems: list[Problem], attempts: list[A
         k = pick.skill_of[d.problem_id]
         pick.take(d.problem_id)
         reviews.append(SessionItem(d.problem_id, d.variant_id, k.id, "review",
-                                   f"Review · {k.name} · last time: {', '.join(d.reasons)}"))
+                                   f"Review · last time: {', '.join(d.reasons)}"))
     counts = {t: sum(pick.by_id[i.problem_id].track == t for i in reviews) for t in TRACKS}
     given = {t: 0 for t in TRACKS}
     items: list[SessionItem] = []
@@ -211,6 +211,6 @@ def build_session(skills: list[Skill], problems: list[Problem], attempts: list[A
         p = pick.by_id[got[0]]
         k = pick.skill_of[p.id]
         items.append(SessionItem(p.id, got[1], k.id, "ramp",
-                                 f"{TRACK_NAMES[t]} level {level.number} ({level.name}) · {k.name} · {p.difficulty}"))
+                                 f"{TRACK_NAMES[t]} level {level.number} ({level.name}) · {p.difficulty}"))
     items.sort(key=lambda i: DIFFICULTIES.index(pick.by_id[i.problem_id].difficulty))
     return reviews + items

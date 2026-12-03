@@ -1,0 +1,74 @@
+id: sql-071
+track: sql
+topic: unfamiliar/grain
+difficulty: medium
+title: Is the agent getting it right?
+prompt: |
+  Conversations are labelled after they end. The grading model ('auto') labels some, and people
+  ('human:<name>') re-check some of those, sometimes more than once. The team trusts people over the
+  model, and a later human label over an earlier one.
+
+  For each month (by when the conversation ended, as the first day of that month), count the
+  conversations that have at least one human label, and how many of them have 'correct' as their
+  latest human label. Return month, labelled, correct and correct_pct (a percentage rounded to 1
+  decimal). Row order doesn't matter.
+tables:
+- conversations
+- eval_labels
+reference: |
+  WITH latest AS (
+      SELECT conversation_id, label,
+             ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY labeled_at DESC) AS rn
+      FROM eval_labels
+      WHERE labeler LIKE 'human:%'
+  )
+  SELECT CAST(date_trunc('month', c.ended_at) AS DATE) AS month,
+         COUNT(*) AS labelled,
+         COUNT(*) FILTER (WHERE l.label = 'correct') AS correct,
+         ROUND(100.0 * COUNT(*) FILTER (WHERE l.label = 'correct') / COUNT(*), 1) AS correct_pct
+  FROM latest AS l
+  JOIN conversations AS c ON c.conversation_id = l.conversation_id
+  WHERE l.rn = 1
+  GROUP BY 1
+order_matters: false
+hints:
+- How many rows does one conversation have in eval_labels? Count them for a few conversations before you
+  decide what to group.
+- 'Get down to one row per conversation first: only human labels, and only the latest one (ROW_NUMBER
+  over each conversation, newest first). Then join to conversations for the month.'
+- WITH latest AS (SELECT conversation_id, label, ROW_NUMBER() OVER (PARTITION BY ___ ORDER BY ___ DESC)
+  AS rn FROM eval_labels WHERE ___) SELECT CAST(date_trunc('month', c.ended_at) AS DATE), COUNT(*), ___
+  FROM latest l JOIN conversations c ON ___ WHERE l.rn = 1 GROUP BY 1
+variants:
+- id: sql-071-v1
+  prompt: |
+    Conversations are labelled after they end: by the grading model ('auto') and by people
+    ('human:<name>'), sometimes more than once. The team trusts people over the model, and a later
+    human label over an earlier one.
+
+    For each product (from the conversation's deployment), count the conversations that have at
+    least one human label, and how many of them have 'unsafe' as their latest human label. Return
+    product, labelled and unsafe. Row order doesn't matter.
+  reference: |
+    WITH latest AS (
+        SELECT conversation_id, label,
+               ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY labeled_at DESC) AS rn
+        FROM eval_labels
+        WHERE labeler LIKE 'human:%'
+    )
+    SELECT d.product,
+           COUNT(*) AS labelled,
+           COUNT(*) FILTER (WHERE l.label = 'unsafe') AS unsafe
+    FROM latest AS l
+    JOIN conversations AS c ON c.conversation_id = l.conversation_id
+    JOIN deployments AS d ON d.deployment_id = c.deployment_id
+    WHERE l.rn = 1
+    GROUP BY d.product
+  tables:
+  - conversations
+  - eval_labels
+  - deployments
+tags:
+- new-schema
+- grain
+- row-number

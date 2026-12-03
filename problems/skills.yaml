@@ -75,9 +75,9 @@ skills:
     requires: [sql-joins-basics]
 
   - id: c-llm
-    name: LLM systems (RAG, evals, fine-tuning)
+    name: LLM systems (RAG, evals, fine-tuning, tools, memory)
     track: concept
-    problems: [concept-004, concept-005, concept-006, concept-014]
+    problems: [concept-004, concept-005, concept-006, concept-016, concept-017, concept-014]
 
   - id: sql-dates
     name: SQL dates
@@ -114,6 +114,12 @@ skills:
     track: sql
     problems: [sql-034, sql-048, sql-049, sql-013, sql-028, sql-014, sql-030, sql-062]
     requires: [sql-windows]
+
+  - id: sql-unfamiliar
+    name: SQL on unfamiliar ground
+    track: sql
+    problems: [sql-070, sql-071, sql-072, sql-073, sql-074, sql-075, sql-076, sql-077, sql-078]
+    requires: [sql-dedup-ctes]
 
   - id: c-cost
     name: LLM latency and cost

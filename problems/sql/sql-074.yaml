@@ -1,0 +1,73 @@
+id: sql-074
+track: sql
+topic: unfamiliar/review
+difficulty: medium
+title: 'Review: escalations per deployment'
+prompt: |
+  A teammate asked an AI assistant for this, and the query it wrote is in the editor. It runs. Before it goes in the deck, check it against the request and fix whatever is wrong.
+
+  The request: "Every live prod deployment (status 'live', environment 'prod') with the number of
+  its conversations that started in June 2026 and were escalated. Include the deployments with
+  none, as 0."
+
+  Return deployment_id and escalations. Row order doesn't matter.
+tables:
+- deployments
+- conversations
+reference: |
+  SELECT d.deployment_id, COUNT(c.conversation_id) AS escalations
+  FROM deployments AS d
+  LEFT JOIN conversations AS c
+    ON c.deployment_id = d.deployment_id
+   AND c.outcome = 'escalated'
+   AND c.started_at >= TIMESTAMP '2026-06-01' AND c.started_at < TIMESTAMP '2026-07-01'
+  WHERE d.environment = 'prod' AND d.status = 'live'
+  GROUP BY d.deployment_id
+order_matters: false
+starter: |
+  SELECT d.deployment_id, COUNT(c.conversation_id) AS escalations
+  FROM deployments AS d
+  LEFT JOIN conversations AS c ON c.deployment_id = d.deployment_id
+  WHERE d.environment = 'prod' AND d.status = 'live'
+    AND c.outcome = 'escalated'
+    AND c.started_at >= TIMESTAMP '2026-06-01' AND c.started_at < TIMESTAMP '2026-07-01'
+  GROUP BY d.deployment_id
+hints:
+- Read it against the request one line at a time. Which deployments should come back, and which will this
+  query actually return? Run it and count.
+- After a LEFT JOIN, a condition on the right-hand table in WHERE throws away the rows with no match.
+  Conditions about which conversations to count belong in the ON.
+- '... LEFT JOIN conversations c ON c.deployment_id = d.deployment_id AND ___ AND ___ WHERE ___ GROUP
+  BY ___'
+variants:
+- id: sql-074-v1
+  prompt: |
+    A teammate asked an AI assistant for this, and the query it wrote is in the editor. It runs. Before it goes in the deck, check it against the request and fix whatever is wrong.
+
+    The request: "Every live prod deployment (status 'live', environment 'prod') with how many agent
+    tool calls ended in 'error' across all its conversations. Include the deployments with none, as 0.
+    The log sometimes sends the same row twice: count each call once."
+
+    Return deployment_id and errors. Row order doesn't matter.
+  reference: |
+    SELECT d.deployment_id, COUNT(DISTINCT a.action_id) AS errors
+    FROM deployments AS d
+    LEFT JOIN conversations AS c ON c.deployment_id = d.deployment_id
+    LEFT JOIN agent_actions AS a ON a.conversation_id = c.conversation_id AND a.status = 'error'
+    WHERE d.environment = 'prod' AND d.status = 'live'
+    GROUP BY d.deployment_id
+  tables:
+  - deployments
+  - conversations
+  - agent_actions
+  starter: |
+    SELECT d.deployment_id, COUNT(*) AS errors
+    FROM deployments AS d
+    LEFT JOIN conversations AS c ON c.deployment_id = d.deployment_id
+    LEFT JOIN agent_actions AS a ON a.conversation_id = c.conversation_id AND a.status = 'error'
+    WHERE d.environment = 'prod' AND d.status = 'live'
+    GROUP BY d.deployment_id
+tags:
+- review
+- left-join
+- new-schema

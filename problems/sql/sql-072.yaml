@@ -1,0 +1,82 @@
+id: sql-072
+track: sql
+topic: unfamiliar/docs
+difficulty: medium
+title: The slowest call in each deployment
+prompt: |
+  This one uses syntax you may not have seen. Read the docs card, then use **QUALIFY** in your answer.
+
+  For each deployment, its slowest agent tool call made in June 2026: the highest latency_ms, with
+  ties going to the lower action_id. Leave out 'retried' rows (the failed first try of a call that
+  was made again) and calls with no latency recorded. A call's deployment is its conversation's.
+
+  Return deployment_id, tool and latency_ms. Row order doesn't matter.
+tables:
+- agent_actions
+- conversations
+reference: |
+  SELECT c.deployment_id, a.tool, a.latency_ms
+  FROM agent_actions AS a
+  JOIN conversations AS c ON c.conversation_id = a.conversation_id
+  WHERE a.status <> 'retried'
+    AND a.latency_ms IS NOT NULL
+    AND a.called_at >= TIMESTAMP '2026-06-01' AND a.called_at < TIMESTAMP '2026-07-01'
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY c.deployment_id ORDER BY a.latency_ms DESC, a.action_id) = 1
+order_matters: false
+docs: |
+  **QUALIFY** (DuckDB)
+
+  `QUALIFY` filters rows on the result of a window function, the way `HAVING` filters on an
+  aggregate. It goes after `WHERE`, `GROUP BY` and `HAVING`, and it can use any window function.
+
+  ```
+  SELECT ...
+  FROM ...
+  WHERE ...
+  QUALIFY <window function> OVER (...) <condition>
+  ```
+
+  Example, on a made-up `scores(team, player, points)` table: each team's top scorer.
+
+  ```
+  SELECT team, player, points
+  FROM scores
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY team ORDER BY points DESC) = 1
+  ```
+
+  It saves the subquery you'd otherwise need, because a `WHERE` can't see window functions.
+requires:
+- name: QUALIFY
+  pattern: \bqualify\b
+hints:
+- 'Map it to something you know: it''s "the top one in each group". What would you write with a subquery,
+  and which part of that does QUALIFY replace?'
+- Filter the rows in WHERE (June, no retried rows, a latency), number each deployment's calls slowest
+  first with the tie-breaker, and keep number 1 with QUALIFY.
+- SELECT c.deployment_id, a.tool, a.latency_ms FROM agent_actions a JOIN conversations c ON ___ WHERE
+  ___ QUALIFY ROW_NUMBER() OVER (PARTITION BY ___ ORDER BY ___ DESC, ___) = 1
+variants:
+- id: sql-072-v1
+  prompt: |
+    This one uses syntax you may not have seen. Read the docs card, then use **QUALIFY** in your answer.
+
+    For each channel (cleaned to lower case with no stray spaces), the longest finished conversation
+    that started in May 2026: the biggest gap between started_at and ended_at, with ties going to the
+    lower conversation_id. Leave out conversations still open (ended_at NULL).
+
+    Return channel, conversation_id and minutes (the length in minutes, from the difference in
+    seconds divided by 60, rounded to 1 decimal). Row order doesn't matter.
+  reference: |
+    SELECT LOWER(TRIM(channel)) AS channel, conversation_id,
+           ROUND(date_diff('second', started_at, ended_at) / 60.0, 1) AS minutes
+    FROM conversations
+    WHERE ended_at IS NOT NULL
+      AND started_at >= TIMESTAMP '2026-05-01' AND started_at < TIMESTAMP '2026-06-01'
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(channel))
+                               ORDER BY ended_at - started_at DESC, conversation_id) = 1
+  tables:
+  - conversations
+tags:
+- docs
+- qualify
+- new-schema

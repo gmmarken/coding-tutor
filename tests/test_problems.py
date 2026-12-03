@@ -61,7 +61,7 @@ def test_valid_problem_parses():
     ({"difficulty": "brutal"}, "difficulty"),
     ({"hints": ["only one"]}, "exactly 3"),
     ({"tables": ["customer"]}, "unknown tables"),
-    ({"reference": "DELETE FROM customers"}, "must start with SELECT or WITH"),
+    ({"reference": "DELETE FROM customers"}, "must start with SELECT, WITH or PIVOT"),
     ({"prompt": "  "}, "'prompt' must be non-empty"),
     ({"id": "sql-901"}, "file name must match id"),
     ({"variants": [{"id": "sql-900-x", "prompt": "p", "reference": "SELECT 1"}]}, "sql-900-v1"),
