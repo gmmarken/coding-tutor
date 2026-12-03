@@ -160,7 +160,7 @@ def ai_toggle() -> bool:
     if have_creds:
         s["ai_wanted"] = on
     else:
-        st.caption("Off: no Anthropic key found. Add your own key to the macOS Keychain (README, "
+        st.caption("Off: no Anthropic key found. Add your own key to the macOS Keychain (docs/guide.md, "
                    "'AI help: bring your own key'), then restart with start-tutor.command. "
                    "Hand-written hints and questions are used meanwhile.")
     return on

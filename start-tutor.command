@@ -46,7 +46,7 @@ fi
 if [ -n "$ANTHROPIC_API_KEY" ]; then
     echo "AI hints: on (Anthropic key found; it is not shown or stored anywhere in this folder)"
 else
-    echo "AI hints: off (no key in the Keychain; hand-written hints will be used). See README, 'AI hints'."
+    echo "AI hints: off (no key in the Keychain; hand-written hints will be used). See docs/guide.md, 'AI help: bring your own key'."
 fi
 
 echo "Starting the coding tutor at http://localhost:8501 (close this window to stop it)..."

@@ -1,7 +1,7 @@
 # coding-tutor
 
 A local practice app for live SQL, Python and spoken-concept interview rounds. The build plan is
-the README's **Plan of attack**.
+the build log in `docs/development.md`.
 
 ## Rules
 - **AI to learn, not AI to do.** No feature may write the user's answer or let a model judge correctness.
@@ -34,5 +34,5 @@ the README's **Plan of attack**.
 - Tests and demos must never write to the real `data/`. Point them at temp files (patch `tutor.paths`, or set `CODING_TUTOR_DATA_DIR`). `data/attempts.duckdb` is the user's real practice history.
 
 ## Build plan
-The ordered steps are in the README's **Plan of attack**. They're steps, not a schedule:
+The ordered steps are in the build log in `docs/development.md`. They're steps, not a schedule:
 no day counts or deadlines here. Mark a step ✅ when it's done.
